@@ -20,13 +20,13 @@ from urllib.parse import urlparse
 import logging
 from logging.handlers import RotatingFileHandler
 
-import pymysql
+import psycopg
+from psycopg.rows import dict_row
 from flask import (
     Flask, abort, flash, g, redirect, render_template, request,
     send_from_directory, send_file, session, url_for,
 )
 from PIL import Image, ImageOps, UnidentifiedImageError
-from pymysql.cursors import DictCursor
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -79,30 +79,26 @@ try:
 except OSError:
     app.logger.warning('Could not open local error log; exceptions will be printed to the server terminal.')
 
+def _first_env(*names: str, default: str = "") -> str:
+    return next((os.getenv(name) for name in names if os.getenv(name)), default)
+
+
+DATABASE_URL = _first_env("SUPABASE_DB_URL", "DATABASE_URL", "POSTGRES_URL")
 DB_CONFIG = {
-    "host": os.getenv("DB_HOST", "127.0.0.1"),
-    "port": int(os.getenv("DB_PORT", "3306")),
-    "user": os.getenv("DB_USER", "root"),
-    "password": os.getenv("DB_PASS", ""),
-    "database": os.getenv("DB_NAME", "bukuma_cacao"),
-    "charset": "utf8mb4",
-    "cursorclass": DictCursor,
-    "autocommit": False,
-    "connect_timeout": 5,
-    "read_timeout": 15,
-    "write_timeout": 15,
-    # The reservation check must read committed orders after each item lock;
-    # REPEATABLE READ can otherwise reuse a stale snapshot for multi-item carts.
-    "init_command": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
+    "host": _first_env("SUPABASE_DB_HOST", "PGHOST"),
+    "port": int(_first_env("SUPABASE_DB_PORT", "PGPORT", default="5432")),
+    "user": _first_env("SUPABASE_DB_USER", "PGUSER"),
+    "password": _first_env("SUPABASE_DB_PASSWORD", "PGPASSWORD"),
+    "dbname": _first_env("SUPABASE_DB_NAME", "PGDATABASE", default="postgres"),
+    "connect_timeout": 10,
+    "sslmode": _first_env("SUPABASE_DB_SSLMODE", default="require"),
+    "row_factory": dict_row,
+    "prepare_threshold": None,
 }
 if IS_VERCEL:
-    missing_db_settings = [
-        key for key in ('DB_HOST', 'DB_NAME', 'DB_USER')
-        if not os.getenv(key)
-    ]
-    if missing_db_settings:
+    if not DATABASE_URL and not all((DB_CONFIG['host'], DB_CONFIG['user'], DB_CONFIG['password'])):
         raise RuntimeError(
-            'Set DB_HOST, DB_NAME, and DB_USER in the Vercel project environment.'
+            'Set SUPABASE_DB_URL (recommended) or SUPABASE_DB_HOST, SUPABASE_DB_USER, and SUPABASE_DB_PASSWORD in Vercel.'
         )
     if not (os.getenv('BLOB_STORE_ID') or os.getenv('BLOB_READ_WRITE_TOKEN')):
         raise RuntimeError(
@@ -114,7 +110,12 @@ if IS_VERCEL:
 
 
 def db_connect():
-    return pymysql.connect(**DB_CONFIG)
+    if DATABASE_URL:
+        return psycopg.connect(
+            DATABASE_URL, connect_timeout=10, sslmode=DB_CONFIG['sslmode'],
+            row_factory=dict_row, prepare_threshold=None,
+        )
+    return psycopg.connect(**DB_CONFIG)
 
 
 def vercel_blob():
@@ -138,29 +139,15 @@ def ensure_sku_column():
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT COUNT(*) n FROM INFORMATION_SCHEMA.COLUMNS "
-                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items' AND COLUMN_NAME='sku'",
-                    (DB_CONFIG["database"],),
+                    "ALTER TABLE items ADD COLUMN IF NOT EXISTS sku VARCHAR(50) NULL"
                 )
-                if not cur.fetchone()["n"]:
-                    cur.execute("ALTER TABLE items ADD COLUMN sku VARCHAR(50) NULL AFTER name")
                 cur.execute(
-                    "SELECT COUNT(*) n FROM INFORMATION_SCHEMA.COLUMNS "
-                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items' AND COLUMN_NAME='image_url'",
-                    (DB_CONFIG["database"],),
+                    "ALTER TABLE items ADD COLUMN IF NOT EXISTS image_url TEXT NULL"
                 )
-                if not cur.fetchone()["n"]:
-                    cur.execute("ALTER TABLE items ADD COLUMN image_url TEXT NULL")
-                cur.execute(
-                    "SELECT COUNT(*) n FROM INFORMATION_SCHEMA.STATISTICS "
-                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items' AND INDEX_NAME='idx_items_sku'",
-                    (DB_CONFIG["database"],),
-                )
-                if not cur.fetchone()["n"]:
-                    cur.execute("CREATE INDEX idx_items_sku ON items(sku)")
+                cur.execute("CREATE INDEX IF NOT EXISTS idx_items_sku ON items(sku)")
                 # Give existing products stable scan codes. Explicit SKUs are preserved.
                 cur.execute(
-                    "UPDATE items SET sku=CONCAT('BC',LPAD(id,6,'0')) "
+                    "UPDATE items SET sku=CONCAT('BC',LPAD(id::text,6,'0')) "
                     "WHERE sku IS NULL OR TRIM(sku)=''"
                 )
             conn.commit()
@@ -193,9 +180,8 @@ def ensure_pack_columns():
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS "
-                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items'",
-                    (DB_CONFIG["database"],),
+                    "SELECT column_name AS \"COLUMN_NAME\" FROM INFORMATION_SCHEMA.COLUMNS "
+                    "WHERE TABLE_SCHEMA='public' AND TABLE_NAME='items'"
                 )
                 existing = {row["COLUMN_NAME"] for row in cur.fetchall()}
                 fields = (
@@ -212,7 +198,7 @@ def ensure_pack_columns():
                 for name, sql_type in fields:
                     if name not in existing:
                         # Column names and definitions are constants, not user inputs.
-                        cur.execute(f"ALTER TABLE items ADD COLUMN {name} {sql_type}")
+                        cur.execute(f"ALTER TABLE items ADD COLUMN IF NOT EXISTS {name} {sql_type}")
                 # Migrate legacy pack prices without changing them. All sizes
                 # of one family share the oldest pack's reference rate, while
                 # retaining their existing prices as custom overrides.
@@ -372,7 +358,7 @@ def execute(sql, params=()):
     try:
         with conn.cursor() as cur:
             cur.execute(sql, params)
-            result = cur.lastrowid
+            result = None
         conn.commit()
         return result
     except Exception:
@@ -457,7 +443,7 @@ def ensure_app_settings_table():
                     "CREATE TABLE IF NOT EXISTS app_settings ("
                     "setting_key VARCHAR(64) PRIMARY KEY,"
                     "setting_value TEXT NOT NULL"
-                    ") ENGINE=InnoDB"
+                    ")"
                 )
             conn.commit()
             _APP_SETTINGS_READY = True
@@ -475,7 +461,7 @@ def save_gcash_settings(settings):
         with conn.cursor() as cur:
             cur.executemany(
                 "INSERT INTO app_settings(setting_key,setting_value) VALUES(%s,%s) "
-                "ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",
+                "ON CONFLICT (setting_key) DO UPDATE SET setting_value=EXCLUDED.setting_value",
                 [
                     ('gcash_merchant_name', settings['merchant_name']),
                     ('gcash_account_label', settings['account_label']),
@@ -549,9 +535,8 @@ def ensure_payment_columns():
         conn = db_connect()
         try:
             with conn.cursor() as cur:
-                cur.execute('SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS '
-                            'WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s',
-                            (DB_CONFIG['database'], 'orders'))
+                cur.execute('SELECT column_name AS "COLUMN_NAME" FROM INFORMATION_SCHEMA.COLUMNS '
+                            "WHERE TABLE_SCHEMA='public' AND TABLE_NAME=%s", ('orders',))
                 cols = {r['COLUMN_NAME'] for r in cur.fetchall()}
                 if 'gcash_reference' not in cols:
                     cur.execute('ALTER TABLE orders ADD COLUMN gcash_reference VARCHAR(80) NULL')
@@ -921,7 +906,7 @@ def home():
     if user["role"] == "admin":
         stats = fetch_one(
             "SELECT COALESCE(SUM(total),0) sales FROM orders "
-            "WHERE status='completed' AND DATE(completed_at)=CURDATE()"
+            "WHERE status='completed' AND DATE(completed_at)=CURRENT_DATE"
         )
         pending = fetch_one("SELECT COUNT(*) n FROM orders WHERE status IN ('pending','ready')")
         low_stock = fetch_one("SELECT COUNT(*) n FROM items WHERE active=1 AND stock<=reorder_level")
@@ -939,12 +924,12 @@ def home():
 
     today = fetch_one(
         "SELECT COUNT(*) orders,COALESCE(SUM(total),0) revenue FROM orders "
-        "WHERE status='completed' AND DATE(completed_at)=CURDATE()"
+        "WHERE status='completed' AND DATE(completed_at)=CURRENT_DATE"
     )
     open_orders = fetch_one("SELECT COUNT(*) n FROM orders WHERE status IN ('pending','ready')")
     month = fetch_one(
         "SELECT COALESCE(SUM(total),0) revenue FROM orders "
-        "WHERE status='completed' AND completed_at>=DATE_FORMAT(CURDATE(),'%%Y-%%m-01')"
+        "WHERE status='completed' AND completed_at>=date_trunc('month', CURRENT_DATE)"
     )
     recent_sales = fetch_all(
         "SELECT id,completed_at,customer_name,payment_method,total FROM orders "
@@ -1059,10 +1044,10 @@ def inventory_save():
         try:
             with conn.cursor() as cur:
                 cur.execute(
-                    "INSERT INTO items(name,sku,category,unit,price,cost,reorder_level,stock) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)",
+                    "INSERT INTO items(name,sku,category,unit,price,cost,reorder_level,stock) VALUES(%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id",
                     (name, sku, category, unit, price, cost, reorder, stock),
                 )
-                new_id = cur.lastrowid
+                new_id = cur.fetchone()['id']
                 final_sku = sku or f"BC{new_id:06d}"
                 cur.execute("UPDATE items SET sku=%s WHERE id=%s", (final_sku, new_id))
                 if stock:
@@ -1123,10 +1108,10 @@ def create_pack_size():
                 cur.execute(
                     'INSERT INTO items(name,sku,category,unit,price,cost,stock,reorder_level,active,'
                     'product_family,pack_grams,gram_price) '
-                    "VALUES(%s,NULL,'finished','pack',%s,0,%s,%s,1,%s,%s,%s)",
+                    "VALUES(%s,NULL,'finished','pack',%s,0,%s,%s,1,%s,%s,%s) RETURNING id",
                     (name, price, stock, reorder, family, grams, rate)
                 )
-                new_id = cur.lastrowid
+                new_id = cur.fetchone()['id']
                 cur.execute('UPDATE items SET sku=%s WHERE id=%s', (f'BC{new_id:06d}', new_id))
                 if stock:
                     cur.execute(
@@ -1392,10 +1377,10 @@ def pos():
                         raise ValueError(f"Not enough unreserved stock for {item['name']}.")
                 cur.execute(
                     "INSERT INTO orders(customer_name,channel,status,payment_method,payment_status,total,created_at,completed_at) "
-                    "VALUES(%s,'pos','completed',%s,'paid',%s,NOW(),NOW())",
+                    "VALUES(%s,'pos','completed',%s,'paid',%s,NOW(),NOW()) RETURNING id",
                     (request.form.get("customer_name", "Walk-in").strip() or "Walk-in", method, total),
                 )
-                order_id = cur.lastrowid
+                order_id = cur.fetchone()['id']
                 if method == 'gcash' and gcash_ref:
                     cur.execute('UPDATE orders SET gcash_reference=%s WHERE id=%s', (gcash_ref, order_id))
                 for item, qty in lines:
@@ -1425,7 +1410,7 @@ def pos():
                          "WHERE i.active=1 AND i.category='finished' ORDER BY i.name")
     today_stats = fetch_one(
         "SELECT COUNT(*) transactions,COALESCE(SUM(total),0) revenue "
-        "FROM orders WHERE status='completed' AND channel='pos' AND DATE(completed_at)=CURDATE()"
+        "FROM orders WHERE status='completed' AND channel='pos' AND DATE(completed_at)=CURRENT_DATE"
     )
     recent_sales = fetch_all(
         "SELECT id,customer_name,completed_at,total,payment_method FROM orders "
@@ -1641,11 +1626,11 @@ def checkout():
                 total += Decimal(str(item['price'])) * qty
             cur.execute(
                 'INSERT INTO orders(customer_id,customer_name,channel,status,payment_method,total,note,created_at) '
-                "VALUES(%s,%s,%s,'pending',%s,%s,%s,NOW())",
+                "VALUES(%s,%s,%s,'pending',%s,%s,%s,NOW()) RETURNING id",
                 (user['id'], user['full_name'], channel, payment, total,
                  request.form.get('note', '')[:300]),
             )
-            order_id = cur.lastrowid
+            order_id = cur.fetchone()['id']
             for item, qty in lines:
                 cur.execute('INSERT INTO order_items(order_id,item_id,qty,price) VALUES(%s,%s,%s,%s)',
                             (order_id, item['id'], qty, item['price']))
@@ -1720,7 +1705,7 @@ def _safe_error_page(title, message):
             500, {'Content-Type':'text/html; charset=utf-8'})
 
 
-@app.errorhandler(pymysql.MySQLError)
+@app.errorhandler(psycopg.Error)
 def database_error(error):
     app.logger.exception('Bukuma database exception: %s', error)
     code = error.args[0] if getattr(error, 'args', None) else None
@@ -1733,7 +1718,7 @@ def database_error(error):
     elif code == 1054:
         message = 'A database column is missing. The non-destructive migration may not have completed.'
     elif code in (1044, 1045, 1142):
-        message = 'The MySQL account lacks access or permissions. Check DB_USER, DB_PASS and ALTER TABLE permissions.'
+        message = 'The Supabase database account lacks access or schema permissions. Check connection and table permissions.'
     else:
         message = 'A database query failed. Check the private error log for the exact database error.'
     return _safe_error_page('Database connection or schema error', message)

@@ -11,3 +11,5 @@ _admin_sales_backups/
 _easy_start_previous/
 _report_date_backups/
 _sales_report_backups/
+.env
+.env.*

@@ -8,20 +8,20 @@ from flask import Blueprint, abort, flash, redirect, render_template, request, s
 from werkzeug.security import check_password_hash
 
 AUDIT_SQL = '''CREATE TABLE IF NOT EXISTS sale_deletion_audit (
- id BIGINT AUTO_INCREMENT PRIMARY KEY,
+ id BIGSERIAL PRIMARY KEY,
  order_id INT NOT NULL UNIQUE,
  admin_id INT NOT NULL,
- deleted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
- restore_stock TINYINT(1) NOT NULL,
+ deleted_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ restore_stock SMALLINT NOT NULL,
  reason VARCHAR(250) NOT NULL,
- sale_snapshot LONGTEXT NOT NULL
-) ENGINE=InnoDB'''
+ sale_snapshot TEXT NOT NULL
+)'''
 
 
 def delete_sale(conn, order_id, admin_id, password, restore, reason, move_stock):
     """Caller owns connection; all business writes commit or roll back together."""
     try:
-        conn.begin()
+        conn.execute('BEGIN')
         with conn.cursor() as cur:
             # Recheck role/password from the database at the time of deletion.
             cur.execute('SELECT role,password_hash FROM users WHERE id=%s FOR UPDATE', (admin_id,))
@@ -122,7 +122,7 @@ def register_admin_sales(app, db_connect, user_now, move_stock):
                 return redirect(url_for('admin_sales.remove',order_id=order_id))
             conn = db_connect()
             try:
-                # DDL is intentionally outside the sale transaction (MySQL implicit commit).
+                # DDL is committed before the sale deletion transaction.
                 with conn.cursor() as cur: cur.execute(AUDIT_SQL)
                 conn.commit()
                 delete_sale(conn,order_id,user_now()['id'],password,restore=='yes',reason,move_stock)

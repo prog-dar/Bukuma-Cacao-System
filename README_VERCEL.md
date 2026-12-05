@@ -1,20 +1,15 @@
 # Deploy Bukuma Cacao on Vercel
 
-This Flask application can run as a Vercel Python Function. Production data must live outside the function filesystem: use a reachable MySQL/MariaDB database and a **public** Vercel Blob store for product photos and the merchant QR image.
+This Flask application runs as a Vercel Python Function and uses Supabase PostgreSQL for persistent data. Connect a **public** Vercel Blob store for product photos and the merchant QR image.
 
 ## Before deploying
 
-1. Provision a remote MySQL/MariaDB database that permits connections from Vercel. Export/import your existing database separately; this deployment does not migrate local MySQL data.
-2. In Vercel, import this repository as a project.
-3. Create a **public** Blob store and connect it to the project. The connection supplies `BLOB_STORE_ID` and Vercel's rotating OIDC credentials. The app returns product-photo and payment-QR URLs directly to browsers, so the store must be public.
-4. Add these Production environment variables in the Vercel project settings:
-   - `DB_HOST`
-   - `DB_PORT`
-   - `DB_NAME`
-   - `DB_USER`
-   - `DB_PASS`
-   - `BUKUMA_SECRET_KEY` — use a newly generated, high-entropy value; do not reuse the key from a local `instance/` folder.
-5. Deploy. Vercel detects the Flask app in `app.py`, installs `requirements.txt`, and applies the function settings in `vercel.json`.
+1. Run `setup_supabase.sql` in the Supabase SQL Editor to create the PostgreSQL schema. This file creates tables and indexes but does not insert sample users or migrate local business data.
+2. Import this repository into Vercel as a project.
+3. In Supabase, open **Connect** and copy the transaction pooler URI for serverless use. Add it to Vercel as `SUPABASE_DB_URL` (or `DATABASE_URL`), with SSL required. The app disables automatic prepared statements for compatibility with Supabase's transaction pooler.
+4. Create a **public** Blob store and connect it to the project. The connection supplies `BLOB_STORE_ID` and Vercel's rotating OIDC credentials. The app returns product-photo and payment-QR URLs directly to browsers, so the store must be public.
+5. Add `BUKUMA_SECRET_KEY` as a Production environment variable, using a fresh, high-entropy value. Do not reuse a key from a local `instance/` folder or commit `.env`.
+6. Migrate existing local business data separately after reviewing the PostgreSQL schema and mapping. The schema script does not import local data or sample accounts. Deploy. Vercel detects Flask in `app.py`, installs `requirements.txt`, and applies `vercel.json`.
 
 The app automatically enables secure session cookies on Vercel. On first inventory/shop use, it adds the `items.image_url` column to older databases; it creates the `app_settings` table for persistent GCash merchant settings. The database user therefore needs permission to add a column and create a table, or an administrator can apply those changes first.
 
@@ -25,6 +20,6 @@ The merchant QR and its labels from the local `instance/` folder are intentional
 ## Security and data notes
 
 - `instance/` and `db_config.bat` are excluded from Vercel deployments. They contain machine-local settings and may contain secrets; if any credentials in them were committed to a repository that others can access, rotate those credentials.
-- `setup.sql` contains convenience/sample account data. For an existing business database, migrate a backup of that database and do not import sample users over live data. Replace any sample passwords before opening the site to customers.
-- Vercel deployment does not make the local XAMPP/MySQL server reachable. The configured database must be hosted remotely and secured independently.
+- `setup.sql` is the legacy MySQL setup and contains convenience/sample account data. Use `setup_supabase.sql` for the PostgreSQL schema. For an existing business database, migrate a backup after reviewing the mapping; do not import sample users over live data.
+- Vercel deployment does not make the local XAMPP/MySQL server reachable. The configured database must be hosted remotely.
 - Vercel CLI deployment was not run from this workspace; deploy through the connected Vercel project after setting the database and Blob configuration above.
