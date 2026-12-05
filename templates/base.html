@@ -3,16 +3,31 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>{% block title %}Bukuma Cacao{% endblock %} · Bukuma Cacao</title>
+  <meta name="theme-color" content="#4b2f22">
+  <script>
+    (function () {
+      try {
+        var savedTheme = localStorage.getItem('bukuma-theme');
+        var systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = savedTheme || systemTheme;
+      } catch (error) {
+        document.documentElement.dataset.theme = 'light';
+      }
+    }());
+  </script>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='pack_sizes.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='payments.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='theme.css') }}">
   <script src="{{ url_for('static', filename='password_toggle.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='theme.js') }}" defer></script>
 </head>
 <body>
 <div class="app-shell">
   <header class="topbar">
     <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">B</span><span><strong>Bukuma Cacao</strong><small>Business Management System · Python Edition</small></span></a>
     <div class="topbar-right">
+      <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
       {% if current_user %}
         <span class="role-chip">{{ current_user.role|title }} account</span><span class="user">{{ current_user.full_name }}</span>
         <a class="logout-link" href="{{ url_for('logout') }}">Sign out</a>
