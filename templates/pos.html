@@ -1,0 +1,76 @@
+{% extends 'base.html' %}{% block title %}Point of Sale{% endblock %}
+{% block content %}
+<div class="pos-heading"><div><p class="eyebrow">SALES COUNTER</p><h1>Point of Sale</h1><p class="muted">Search or scan a product barcode, add it to the order, and take payment.</p></div><span class="pos-live">● Ready for sale</span></div>
+<div class="cards pos-summary-cards">
+  <div class="stat"><span>Today's POS sales</span><strong>{{ money(today_stats.revenue) }}</strong></div>
+  <div class="stat"><span>Transactions today</span><strong>{{ today_stats.transactions }}</strong></div>
+  <div class="stat"><span>Finished products</span><strong>{{ items|length }}</strong></div>
+</div>
+<form method="post" id="posForm" class="pos-layout">
+  <section class="panel pos-products-panel">
+    <div class="section-heading"><div><h2>Products</h2><p class="muted">Type a name or SKU, or scan a barcode into the search field.</p></div><span class="item-count" id="visibleCount">{{ items|length }} items</span></div>
+    <label class="pos-search-label" for="productSearch">Search / scan barcode or SKU</label>
+    <div class="pos-search-wrap"><span aria-hidden="true">⌕</span><input id="productSearch" type="search" placeholder="Search product or scan barcode / SKU…" autocomplete="off" autofocus><button type="button" class="button secondary small" id="clearSearch">Clear</button></div>
+    {% if not items %}<div class="empty-products"><strong>No finished products available</strong><span>Add finished products in Inventory &amp; Products before making a sale.</span></div>
+    {% else %}<div class="pos-product-grid" id="posProductGrid">
+      {% for item in items %}{% set img=image_filename(item.id) %}{% set can_sell=item.available_stock > 0 and item.price > 0 %}
+      <article class="pos-product" data-name="{{ item.name|lower }}" data-sku="{{ (item.sku or '')|lower }}">
+        {% if img %}<img class="pos-product-photo" src="{{ url_for('static', filename=img) }}" alt="{{ item.name }}">{% else %}<div class="pos-product-top"><span class="product-symbol">B</span>{% endif %}
+        <span class="stock-label {% if item.available_stock <= 0 %}out{% endif %}">{% if item.available_stock > 0 %}Available {{ item.available_stock }} {{ item.unit }}{% else %}Out of stock{% endif %}</span>{% if not img %}</div>{% endif %}
+        <strong>{{ item.name }}</strong>
+        <span class="pos-sku">SKU: {{ item.sku or 'Not assigned' }}</span>
+        {% if item.pack_grams %}<p class="product-description">{{ item.product_family }} · {{ item.pack_grams }}g sealed pack. Price and stock are counted by pack.</p>{% elif 'Pure Tablea' in item.name %}<p class="product-description">100% pure cacao tablea. Rich cacao taste and no additives.</p>{% endif %}
+        <span class="pos-price" data-price="{{ item.price }}">{% if item.price > 0 %}{{ money(item.price) }}{% else %}Price not set{% endif %} <small>/ {{ item.unit }}{% if item.unit == 'g' %} (per gram){% endif %}</small></span>
+        {% if item.price <= 0 %}<small class="price-needed">Admin: set the selling price in Inventory.</small>{% endif %}
+        <label class="qty-label">Quantity ({{ item.unit }})<input class="pos-qty" id="qty_{{ item.id }}" type="number" min="0" max="{{ item.available_stock }}" step="1" name="qty_{{ item.id }}" value="0" data-price="{{ item.price }}" {% if not can_sell %}disabled{% endif %}></label>
+        <button type="button" class="button secondary small add-one" data-qty-target="qty_{{ item.id }}" {% if not can_sell %}disabled{% endif %}>Add 1</button>
+      </article>{% endfor %}
+      <div class="empty-products pos-no-results" id="noProductsFound" hidden>No products match your search.</div>
+    </div>{% endif %}
+  </section>
+  <aside class="panel pos-checkout-panel"><h2>Current Order</h2>
+    <label>Customer name<input name="customer_name" value="Walk-in" maxlength="150" required></label>
+    <div class="pos-total-box"><span>Order total</span><strong id="posTotal">₱0.00</strong></div>
+    <label>Payment method<select name="payment_method" id="paymentMethod"><option value="cash">Cash</option><option value="gcash" {% if not gcash.configured %}disabled{% endif %}>GCash{% if not gcash.configured %} — Admin setup required{% endif %}</option></select></label>
+    <div id="cashFields"><label>Cash received (₱)<input type="number" min="0" step="0.01" name="tendered" id="cashTendered" value="0.00"></label><div class="change-preview"><span>Change</span><strong id="changeDue">₱0.00</strong></div></div>
+    <section id="gcashNote" class="gcash-payment-box" hidden aria-label="GCash QR payment">
+      <div class="gcash-mini-heading"><span class="gcash-brand">GCash</span><strong>Scan to pay</strong></div>
+      {% if gcash.configured %}
+      <img class="gcash-qr-image" src="{{ url_for('gcash_qr') }}" alt="Official GCash payment QR configured by Bukuma Cacao" width="216" height="216">
+      <p><strong>{{ gcash.merchant_name }}</strong>{% if gcash.account_label %}<br><small>{{ gcash.account_label }}</small>{% endif %}</p>
+      <div class="gcash-amount"><span>Amount to send</span><strong id="gcashDue">₱0.00</strong></div>
+      <p class="payment-hint">Ask the customer to scan with GCash and enter the exact amount shown. This static QR does not automatically collect or verify payments.</p>
+      <label>GCash reference (optional)<input type="text" name="gcash_reference" maxlength="80" placeholder="Transaction reference"></label>
+      <label class="payment-check"><input type="checkbox" name="gcash_confirmed" id="gcashConfirmed" value="yes"> <span><strong>I've verified payment was received.</strong><small>Check your GCash transaction history or merchant dashboard, not only the customer's screenshot.</small></span></label>
+      {% else %}<p class="muted">An administrator must set up the official payment QR before GCash can be accepted.</p>{% endif %}
+    </section>
+    <button class="complete-sale" type="submit">Complete sale <span>→</span></button><p class="checkout-footnote">Stock is deducted and the sale is saved to the database after checkout.</p>
+  </aside>
+</form>
+<section class="panel pos-recent-sales"><div class="section-heading"><div><h2>Recent POS transactions</h2><p class="muted">Latest completed sales recorded at this counter.</p></div><a class="button secondary small" href="{{ url_for('reports') }}">Sales reports</a></div>
+  <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Payment</th><th>Total</th><th></th></tr></thead><tbody>
+  {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a href="{{ url_for('receipt', order_id=sale.id) }}">View receipt</a></td></tr>
+  {% else %}<tr><td colspan="6" class="muted">No POS transactions yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded',function(){
+ const qty=[...document.querySelectorAll('.pos-qty')],totalEl=document.getElementById('posTotal'),cash=document.getElementById('cashTendered'),change=document.getElementById('changeDue'),method=document.getElementById('paymentMethod'),cashFields=document.getElementById('cashFields'),gcashNote=document.getElementById('gcashNote');
+ const gcashDue=document.getElementById('gcashDue'),gcashConfirmed=document.getElementById('gcashConfirmed');
+ const search=document.getElementById('productSearch'),cards=[...document.querySelectorAll('.pos-product')],visibleCount=document.getElementById('visibleCount'),empty=document.getElementById('noProductsFound');
+ const peso=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ function update(){let total=0;qty.forEach(input=>{let max=Number(input.max||0),n=Math.max(0,Number(input.value)||0);if(n>max){n=max;input.value=max;}total+=n*Number(input.dataset.price||0);});totalEl.textContent=peso(total);if(gcashDue)gcashDue.textContent=peso(total);change.textContent=peso(Math.max(0,(Number(cash.value)||0)-total));}
+ function payment(){const isCash=method.value==='cash';cashFields.hidden=!isCash;gcashNote.hidden=isCash;cash.required=isCash;if(gcashConfirmed){gcashConfirmed.required=!isCash;}update();}
+ function filterProducts(){const q=(search.value||'').trim().toLowerCase();let shown=0;cards.forEach(card=>{const match=!q||card.dataset.name.includes(q)||card.dataset.sku.includes(q);card.hidden=!match;if(match)shown++;});visibleCount.textContent=shown+' of '+cards.length+' items';if(empty)empty.hidden=shown!==0;}
+ function addOne(input){if(!input||input.disabled)return;const max=Number(input.max||0),current=Number(input.value)||0;if(current>=max){alert('Not enough stock for this product.');return;}input.value=current+1;input.dispatchEvent(new Event('input',{bubbles:true}));}
+ qty.forEach(x=>x.addEventListener('input',update));cash.addEventListener('input',update);method.addEventListener('change',payment);
+ document.querySelectorAll('.add-one').forEach(button=>button.addEventListener('click',()=>addOne(document.getElementById(button.dataset.qtyTarget))));
+ search.addEventListener('input',filterProducts);
+ search.addEventListener('keydown',function(event){if(event.key!=='Enter')return;event.preventDefault();const q=search.value.trim().toLowerCase();if(!q)return;const match=cards.find(card=>card.dataset.sku&&card.dataset.sku===q);if(match){addOne(match.querySelector('.pos-qty'));search.value='';filterProducts();}});
+ document.getElementById('clearSearch').addEventListener('click',()=>{search.value='';filterProducts();search.focus();});
+ payment();filterProducts();
+});
+</script>
+{% endblock %}

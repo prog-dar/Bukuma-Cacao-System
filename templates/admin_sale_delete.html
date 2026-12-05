@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+{% block title %}Delete Sale #{{ sale.id }}{% endblock %}
+{% block content %}
+<h1>Delete sale #{{ sale.id }}</h1>
+<section class="panel" style="max-width:760px">
+<p><strong>{{ sale.customer_name or 'Walk-in' }}</strong> · {{ sale.completed_at or '—' }} · {{ sale.payment_method|upper }}</p>
+<div class="tablewrap"><table><thead><tr><th>Product</th><th>Quantity</th><th>Unit price</th></tr></thead><tbody>{% for line in lines %}<tr><td>{{ line.name }}</td><td>{{ line.qty }}</td><td>{{ money(line.price) }}</td></tr>{% endfor %}</tbody></table></div>
+<p><strong>Total: {{ money(sale.total) }}</strong></p>
+<p>This removes the sale and receipt from the system and updates sales totals. A private audit record is kept. This does not refund a Cash or GCash payment.</p>
+<form method="post" autocomplete="off">
+<input type="hidden" name="csrf_token" value="{{ delete_csrf }}">
+<p><label for="restore-stock">What should happen to the sold items?</label>
+<select id="restore-stock" name="restore_stock" required><option value="">Choose stock action</option><option value="yes">Return quantities to stock — test sale or goods returned</option><option value="no">Keep stock unchanged — goods actually left inventory</option></select></p>
+<p><label for="reason">Reason for deletion</label><input id="reason" name="reason" minlength="3" maxlength="250" placeholder="Example: Test transaction" required></p>
+<p><label for="confirm-id">Type {{ sale.id }} to confirm this sale</label><input id="confirm-id" name="confirm_id" inputmode="numeric" required></p>
+<p><label for="admin-password">Your current admin password</label><input id="admin-password" type="password" name="admin_password" autocomplete="current-password" maxlength="1024" required></p>
+<button type="submit" style="background:#a82b2b;color:white">Delete this sale permanently</button>
+<a href="{{ url_for('admin_sales.sales') }}">Cancel</a>
+</form></section>
+{% endblock %}

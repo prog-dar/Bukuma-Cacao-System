@@ -1,0 +1,14 @@
+{% extends 'base.html' %}{% block title %}Pay order #{{ order.id }} with GCash{% endblock %}
+{% block content %}
+<div class="payment-page-heading"><p class="eyebrow">CUSTOMER PAYMENT</p><h1>Pay with GCash</h1><p class="muted">Order #{{ '%06d'|format(order.id) }} · {{ order.status|title }} · Payment {{ order.payment_status|title }}</p></div>
+<div class="customer-payment-layout"><section class="panel gcash-pay-card"><div class="gcash-brand">GCash · Scan to Pay</div>
+ {% if gcash.configured %}<img class="gcash-qr-image" src="{{ url_for('gcash_qr') }}" width="250" height="250" alt="Official GCash QR of {{ gcash.merchant_name }}"><h2>{{ gcash.merchant_name }}</h2>{% if gcash.account_label %}<p class="muted">{{ gcash.account_label }}</p>{% endif %}
+ <div class="gcash-amount"><span>Exact amount to send</span><strong>{{ money(order.total) }}</strong></div>
+ <p class="payment-hint">Open your GCash app, scan the QR, check the recipient, then enter the exact amount shown. After paying, copy the transaction reference number below.</p><p><a href="{{ url_for('gcash_qr') }}" download="bukuma-gcash-qr.png" class="button secondary small">Save QR image</a></p>
+ {% else %}<p class="muted">GCash QR isn't configured currently. Contact the store for payment instructions.</p>{% endif %}
+</section><section class="panel gcash-instructions"><h2>Payment instructions</h2><ol><li>Scan the official payment QR using your GCash app.</li><li>Confirm the recipient and send <strong>{{ money(order.total) }}</strong>.</li><li>Copy the transaction reference shown in GCash.</li><li>Submit your reference; staff will verify the actual incoming transaction.</li></ol>
+{% if order.payment_status == 'paid' %}<p class="payment-ready">Payment verified by staff.</p>{% elif order.status not in ['cancelled','completed'] %}
+<form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><label>GCash transaction reference<input type="text" name="gcash_reference" maxlength="80" value="{{ order.gcash_reference or '' }}" placeholder="e.g. 1234567890123" required></label><button type="submit">Submit payment reference</button><p class="payment-hint">This submits a reference for staff review. It does not automatically mark the order as paid.</p></form>
+{% else %}<p class="muted">This order can no longer accept a payment reference.</p>{% endif %}
+<a class="button secondary" href="{{ url_for('my_orders') }}">Back to my orders</a></section></div>
+{% endblock %}

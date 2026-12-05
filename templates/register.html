@@ -1,0 +1,5 @@
+{% extends 'base.html' %}{% block title %}Create account{% endblock %}
+{% block content %}
+<section class="panel narrow"><h1>Create customer account</h1>
+<form method="post"><label>Full name<input name="full_name" required></label><label>Username<input name="username" required></label><label for="registerPassword">Password (min. 6 characters)</label><div class="password-field"><input id="registerPassword" type="password" name="password" minlength="6" autocomplete="new-password" required><button type="button" class="show-password-button" data-password-toggle="registerPassword" aria-label="Show password" aria-pressed="false">Show</button></div><button>Create account</button></form>
+</section>{% endblock %}

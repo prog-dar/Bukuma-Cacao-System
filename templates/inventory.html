@@ -1,0 +1,171 @@
+{% extends 'base.html' %}{% block title %}Inventory & Products{% endblock %}
+{% block content %}
+<h1>Inventory &amp; Products</h1><p class="muted">Manage cacao products, pack-size pricing, raw materials, and barcode / SKU labels.</p>
+<div class="cards inventory-summary-cards"><div class="stat"><span>Active products</span><strong>{{ stats.products }}</strong></div><div class="stat"><span>Low-stock items</span><strong>{{ stats.low_stock }}</strong></div><div class="stat"><span>Stock value (cost)</span><strong>{{ money(stats.stock_value) }}</strong></div></div>
+<div class="toolbar"><a class="button secondary" href="{{ url_for('inventory') }}">All</a><a class="button secondary" href="{{ url_for('inventory', cat='raw') }}">Raw materials</a><a class="button secondary" href="{{ url_for('inventory', cat='finished') }}">Finished goods</a></div>
+<section class="panel pack-pricing-panel" id="packPricing">
+  <div class="pack-section-heading">
+    <div><span class="pack-kicker">SIMPLE PACK PRICING</span><h2>Set grams. Set price. Done.</h2>
+      <p class="muted">Automatically calculate the selling price of each cacao pack. No reference pack or production-cost formula.</p></div>
+    <span class="pack-pill">Automatic pricing · PHP</span>
+  </div>
+  <form method="post" enctype="multipart/form-data" action="{{ url_for('create_pack_size') }}" class="pack-form" id="newPackForm">
+    <div class="pack-form-grid pack-primary-grid">
+      <label class="pack-family-field">Product name
+        <input name="product_family" list="packFamilies" maxlength="120" value="{{ families[0].product_family if families|length == 1 else 'Pure Tablea Cacao' }}" placeholder="Pure Tablea Cacao" required>
+        <datalist id="packFamilies">{% for family in families %}<option value="{{ family.product_family }}">{% endfor %}</datalist>
+        <small class="muted">All pack sizes of the same product use this name.</small>
+      </label>
+      <label>Grams per pack <span class="pack-required">*</span>
+        <input name="pack_grams" id="packGrams" inputmode="numeric" type="number" min="1" max="100000" step="1" value="100" required>
+        <small class="muted">Select a common size or type your own.</small>
+        <span class="pack-quick-sizes" aria-label="Quick pack sizes">
+          {% for g in [50,100,250,500,1000] %}<button type="button" data-grams="{{ g }}" class="pack-size-chip">{{ g if g < 1000 else '1,000' }}g</button>{% endfor %}
+        </span>
+      </label>
+      <label>Selling price per gram (₱/g) <span class="pack-required">*</span>
+        <input name="gram_price" id="packGramPrice" inputmode="decimal" type="number" min="0.0001" max="9999.9999" step="0.0001" placeholder="e.g. 0.8000" required>
+        <small class="muted">Enter the selling price for exactly 1 gram. Up to 4 decimal places.</small>
+      </label>
+    </div>
+    <div class="pack-total-preview" aria-live="polite" role="status">
+      <div class="pack-total-copy"><span class="pack-total-eyebrow">AUTOMATIC SELLING PRICE</span>
+        <strong data-pack-final>₱0.00</strong>
+        <span class="pack-equation"><b data-pack-weight>100g</b> × <b data-pack-rate>₱0.0000/g</b> = <b data-pack-equation-total>₱0.00</b></span>
+        <span class="muted">Final selling price for one pack · rounded to 2 decimal places</span>
+      </div>
+      <div class="pack-total-aside"><span>Price per 100g</span><strong data-pack-hundred>₱0.00</strong>
+        <span class="pack-validation" data-pack-validation>Enter a price per gram to calculate.</span>
+      </div>
+    </div>
+    <details class="pack-advanced"><summary>Stock, low-stock alert and pack photo <span class="muted">(optional)</span></summary>
+      <div class="pack-form-grid pack-advanced-grid">
+        <label>Opening stock (packs)<input name="stock" type="number" min="0" max="10000000" step="1" value="0"><small class="muted">Stock is counted as packs, not loose grams.</small></label>
+        <label>Low stock alert (packs)<input name="reorder_level" type="number" min="0" max="10000000" step="1" value="5"></label>
+        <label class="image-upload-field">Product photo <span class="muted">Optional · JPG, PNG, WebP · 2 MB</span><input name="product_image" type="file" accept="image/jpeg,image/png,image/webp"><small class="muted">Reuse an existing family photo when left blank.</small></label>
+      </div>
+    </details>
+    <p class="pack-family-note muted" id="existingFamilyNote" hidden>Existing product selected. Its saved gram rate was filled in as a starting point; you can change it for this pack only.</p>
+    <p class="pack-validation pack-duplicate-message" id="packDuplicate" hidden>This pack size is already listed for this product. Edit the existing pack price below.</p>
+    <button type="submit" id="savePackButton">Add pack to inventory</button>
+    <p class="muted pack-pricing-note">Formula: <strong>grams per pack × selling price per gram = selling price per pack.</strong> This price is saved automatically for POS, the customer shop and receipts. Older pack prices are not changed when you add a new size.</p>
+  </form>
+  {% if families %}<div class="family-chips"><strong>Existing product families</strong>{% for family in families %}<span class="family-chip">{{ family.product_family }} · {{ family.sizes }} size{{ '' if family.sizes == 1 else 's' }}</span>{% endfor %}</div>{% endif %}
+</section>
+{% if pack_groups %}
+<section class="panel">
+  <div class="section-heading"><div><h2>Pack-size price list</h2><p class="muted">Each saved pack has its own stock, price per gram, barcode and pack price.</p></div></div>
+  {% for family, variations in pack_groups.items() %}
+  <div class="pack-group-block">
+    <div class="pack-list-heading"><h3>{{ family }}</h3><span class="pack-pill">{{ variations|length }} sizes</span></div>
+    <div class="tablewrap"><table><thead><tr><th>Size</th><th>SKU / Barcode</th><th>Price per gram</th><th>Calculated pack price</th><th>Stock</th></tr></thead><tbody>
+    {% for item in variations %}<tr><td><strong>{{ item.pack_grams }}g</strong></td><td><code>{{ item.sku }}</code></td><td>₱{{ '%.4f'|format(item.gram_price|float) }} /g</td><td><strong>{{ money(item.price) }}</strong></td><td>{{ item.stock|int }} packs{% if item.stock <= item.reorder_level %} <span class="pill">Low</span>{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+    <details class="pack-bulk-control"><summary>Update price per gram for all {{ variations|length }} sizes</summary>
+      <form class="pack-reference-form" method="post" action="{{ url_for('update_pack_reference') }}" onsubmit="return confirm('Recalculate the prices of ALL pack sizes in this product?')">
+        <input type="hidden" name="product_family" value="{{ family }}">
+        <label>New selling price per gram (₱)<input name="gram_price" type="number" step="0.0001" min="0.0001" max="9999.9999" required placeholder="0.8000" value="{{ '%.4f'|format(variations[0].gram_price|float) }}"></label>
+        <button class="small" type="submit">Recalculate all pack prices</button>
+      </form>
+      <p class="muted pack-pricing-note">This action updates every active size in the family. Existing order receipts retain their original sale prices.</p>
+    </details>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+<details class="panel pack-other-items"><summary>Add a raw material or another inventory item</summary>
+<form class="formgrid" method="post" enctype="multipart/form-data" action="{{ url_for('inventory_save') }}">
+  <label>Name<input name="name" required></label>
+  <label>SKU / Barcode<input name="sku" placeholder="Leave blank to auto-generate"></label>
+  <label>Category<select name="category"><option value="raw">Raw material</option><option value="finished">Finished product</option></select></label>
+  <label>Stock / sales unit<select name="unit"><option value="g" selected>Gram (g)</option><option value="kg">Kilogram (kg)</option><option value="pc">Piece (pc)</option><option value="pack">Pack</option><option value="bar">Bar</option></select><small class="muted">For weight-based items, use g. Selling price and stock are then measured per gram.</small></label>
+  <label>Selling price (₱ per selected unit)<input type="number" step="0.01" min="0" name="price" value="0"><small class="muted">Choose g above to enter a price per gram (₱/g).</small></label>
+  <label>Cost (₱ per selected unit)<input type="number" step="0.01" min="0" name="cost" value="0"></label>
+  <label>Opening stock<input type="number" step="0.001" min="0" name="stock" value="0"></label>
+  <label>Reorder level<input type="number" step="0.001" min="0" name="reorder_level" value="0"></label>
+  <label class="image-upload-field">Product picture <span class="muted">JPG, PNG or WebP · max 2 MB</span><input type="file" name="product_image" accept="image/jpeg,image/png,image/webp"><small class="muted">Photos are resized before saving and displayed as compact thumbnails.</small></label>
+  <button>Add item</button>
+</form></details>
+<section class="panel"><p class="unit-note"><strong>Important:</strong> Set the grams and selling price per gram above to create pack sizes. Stock is counted in packs. Expand the other item form only for raw materials. Existing products remain unchanged.</p><div class="section-heading"><div><h2>Product list</h2><p class="muted">Search by product name or scan code.</p></div><span class="item-count">{{ items|length }} items</span></div><label class="inventory-search-label" for="inventorySearch">Filter products</label><input id="inventorySearch" type="search" placeholder="Search product, SKU or barcode…"><div class="tablewrap inventory-table-wrap"><table id="inventoryTable"><thead><tr><th>Product</th><th>SKU / Barcode</th><th>Type</th><th>Stock</th><th>Selling price</th><th>Adjust stock</th><th>Manage</th></tr></thead><tbody>
+{% for item in items %}<tr data-inventory-search="{{ (item.name ~ ' ' ~ (item.sku or ''))|lower }}">
+  <td><div class="inventory-product-cell">{% set img=image_filename(item.id) %}{% if img %}<img src="{{ url_for('static', filename=img) }}" alt="{{ item.name }} product photo">{% else %}<span class="inventory-image-placeholder">B</span>{% endif %}<div><strong>{{ item.name }}</strong>{% if item.pack_grams %}<small>{{ item.product_family }} · {{ item.pack_grams }} grams per pack</small>{% elif 'Pure Tablea' in item.name %}<small>100% pure cacao · All-natural · No additives</small>{% endif %}</div></div></td>
+  <td><code>{{ item.sku or '—' }}</code></td><td>{{ item.category }}</td><td>{{ item.stock }} {{ item.unit }}{% if item.stock <= item.reorder_level %} <span class="pill">Low</span>{% endif %}</td>
+  <td>{% if item.price > 0 %}{{ money(item.price) }} / {{ item.unit }}{% else %}<span class="price-needed">Set price</span>{% endif %}{% if item.pack_grams %}<small class="pack-cost-note">{{ item.pack_grams }}g · ₱{{ '%.4f'|format(item.gram_price|float) }} /g</small>{% endif %}</td>
+  <td><form class="inline" method="post" action="{{ url_for('adjust_stock') }}"><input type="hidden" name="id" value="{{ item.id }}"><input type="number" step="0.001" name="change" placeholder="+/- {{ item.unit }}" required><input name="reason" placeholder="Reason"><button class="small">Save</button></form></td>
+  <td><details class="item-edit"><summary>Edit details</summary><form class="item-edit-form" method="post" enctype="multipart/form-data" action="{{ url_for('inventory_save') }}">
+    <input type="hidden" name="id" value="{{ item.id }}"><label>Name<input name="name" value="{{ item.name }}" {% if item.pack_grams %}readonly{% endif %} required></label><label>SKU / Barcode<input name="sku" value="{{ item.sku or '' }}"></label>
+    <label>Category<select name="category" {% if item.pack_grams %}disabled{% endif %}><option value="raw" {% if item.category=='raw' %}selected{% endif %}>Raw material</option><option value="finished" {% if item.category=='finished' %}selected{% endif %}>Finished product</option></select></label>
+    <label>Stock / sales unit<select name="unit" {% if item.pack_grams %}disabled{% endif %}>{% for unit in ['g','kg','pc','pack','bar'] %}<option value="{{ unit }}" {% if item.unit==unit %}selected{% endif %}>{{ {'g':'Gram (g)','kg':'Kilogram (kg)','pc':'Piece (pc)','pack':'Pack','bar':'Bar'}[unit] }}</option>{% endfor %}</select></label><label>Selling price (₱ per <span class="edit-unit-label">{{ item.unit }}</span>)<input type="number" step="0.01" min="0" name="price" value="{{ item.price }}" {% if item.pack_grams %}readonly{% endif %} required></label>
+    <label>Cost (₱ per <span class="edit-unit-label">{{ item.unit }}</span>) — optional accounting only<input type="number" step="0.01" min="0" name="cost" value="{{ item.cost }}"></label><label>Reorder level<input type="number" step="0.001" min="0" name="reorder_level" value="{{ item.reorder_level }}"></label>
+    <label class="image-upload-field">Change product picture<input type="file" name="product_image" accept="image/jpeg,image/png,image/webp"><small class="muted">Leave empty to keep the current picture.</small></label><button class="small">Save changes</button>
+  </form></details>
+    {% if item.pack_grams %}<details class="pack-edit"><summary>Edit pack price</summary>
+      <form class="pack-edit-form" data-pack-grams="{{ item.pack_grams }}" method="post" action="{{ url_for('update_pack_pricing') }}">
+        <input type="hidden" name="id" value="{{ item.id }}">
+        <p class="muted">{{ item.pack_grams }}g / pack · Price updates affect future orders only.</p>
+        <label>Selling price per gram (₱/g)<small class="muted">Pack price updates automatically when you save.</small><input class="pack-edit-rate" name="gram_price" type="number" min="0.0001" max="9999.9999" step="0.0001" value="{{ '%.4f'|format(item.gram_price|float) }}" required></label>
+        <p class="muted">Calculated pack price: <strong class="pack-edit-preview">{{ money(item.price) }}</strong></p>
+        <button class="small" type="submit">Save pack pricing</button>
+      </form>
+    </details>{% endif %}<form method="post" action="{{ url_for('archive_item') }}" onsubmit="return confirm('Archive this item?')"><input type="hidden" name="id" value="{{ item.id }}"><button class="danger small">Archive</button></form></td>
+</tr>{% else %}<tr><td colspan="7" class="muted">No inventory items found.</td></tr>{% endfor %}
+</tbody></table></div><p id="inventoryNoResults" class="muted" hidden>No products match your filter.</p></section>
+{% endblock %}
+{% block scripts %}<script>
+document.addEventListener('DOMContentLoaded',()=>{const input=document.getElementById('inventorySearch'),rows=[...document.querySelectorAll('#inventoryTable tbody tr[data-inventory-search]')],empty=document.getElementById('inventoryNoResults');input.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();let count=0;rows.forEach(row=>{const show=!q||row.dataset.inventorySearch.includes(q);row.hidden=!show;if(show)count++;});empty.hidden=count!==0;});document.querySelectorAll('.item-edit-form').forEach(form=>{const unit=form.querySelector('select[name="unit"]');if(!unit)return;const labels=form.querySelectorAll('.edit-unit-label');const sync=()=>labels.forEach(label=>label.textContent=unit.value);unit.addEventListener('change',sync);sync();});});
+
+(function(){
+ const form=document.getElementById('newPackForm'); if(!form) return;
+ const families={{ families|tojson }};
+ const familyInput=form.elements.namedItem('product_family');
+ const gramsInput=form.elements.namedItem('pack_grams');
+ const rateInput=form.elements.namedItem('gram_price');
+ const dup=document.getElementById('packDuplicate');
+ const familyNote=document.getElementById('existingFamilyNote');
+ const save=document.getElementById('savePackButton');
+ const peso=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ // The rate is recorded to 4 decimal places. Integer arithmetic avoids
+ // browser floating-point artifacts in centavo rounding.
+ function calculated(grams, rate){
+    const rateUnits=Math.round(rate*10000);
+    const cents=Math.floor((grams*rateUnits+50)/100);
+    return cents/100;
+ }
+ function update(){
+    const grams=Number(gramsInput.value), rate=Number(rateInput.value);
+    const valid=Number.isInteger(grams)&&grams>0&&grams<=100000&&rate>0&&rate<=9999.9999&&Number.isFinite(rate);
+    const amount=valid?calculated(grams,rate):0;
+    const total=valid?peso(amount):'₱0.00';
+    form.querySelector('[data-pack-final]').textContent=total;
+    form.querySelector('[data-pack-equation-total]').textContent=total;
+    form.querySelector('[data-pack-weight]').textContent=(grams||0).toLocaleString('en-PH')+'g';
+    form.querySelector('[data-pack-rate]').textContent='₱'+(rate>0?rate:0).toFixed(4)+'/g';
+    form.querySelector('[data-pack-hundred]').textContent=peso(rate>0?calculated(100,rate):0);
+    const match=families.find(x=>x.product_family.toLowerCase()===familyInput.value.trim().toLowerCase());
+    const duplicate=Boolean(match&&match.existing_grams.includes(grams));
+    dup.hidden=!duplicate;
+    save.disabled=!valid||amount<0.01||amount>99999999.99||duplicate||!familyInput.value.trim();
+    const validation=form.querySelector('[data-pack-validation]');
+    validation.textContent=duplicate?'Size already exists':valid?(amount<0.01?'Calculated total is below ₱0.01':amount>99999999.99?'Calculated total is too large':'Ready to save at '+total):'Enter valid grams and a price per gram';
+    form.querySelectorAll('.pack-size-chip').forEach(button=>button.classList.toggle('selected',Number(button.dataset.grams)===grams));
+ }
+ function syncFamily(){
+    const found=families.find(x=>x.product_family.toLowerCase()===familyInput.value.trim().toLowerCase());
+    if(found){rateInput.value=found.gram_price;familyNote.hidden=false;}
+    else{familyNote.hidden=true;}
+    update();
+ }
+ familyInput.addEventListener('change',syncFamily);
+ familyInput.addEventListener('input',()=>{familyNote.hidden=true;update();});
+ gramsInput.addEventListener('input',update);
+ rateInput.addEventListener('input',update);
+ form.querySelectorAll('[data-grams]').forEach(button=>button.addEventListener('click',()=>{gramsInput.value=button.dataset.grams;update();}));
+ document.querySelectorAll('.pack-edit-form').forEach(edit=>{
+    const field=edit.querySelector('.pack-edit-rate'); const preview=edit.querySelector('.pack-edit-preview');
+    if(!field||!preview)return;
+    const grams=Number(edit.dataset.packGrams||0);
+    field.addEventListener('input',()=>{const rate=Number(field.value);preview.textContent=peso(rate>0?calculated(grams,rate):0);});
+ });
+ syncFamily();
+})();
+</script>{% endblock %}

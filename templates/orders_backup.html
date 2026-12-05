@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block title %}Orders{% endblock %}
+{% block content %}
+<h1>Orders</h1><p class="muted">Review customer orders and update their processing status.</p>
+<div class="toolbar"><a class="button secondary" href="{{ url_for('orders') }}">All</a>{% for key in ['pending','ready','completed','cancelled'] %}<a class="button secondary" href="{{ url_for('orders', status=key) }}">{{ key|title }}</a>{% endfor %}</div>
+<section class="panel"><div class="tablewrap"><table><thead><tr><th>#</th><th>Customer</th><th>Channel</th><th>Total</th><th>Status</th><th>GCash reference</th><th>Update</th><th>Receipt</th></tr></thead><tbody>
+{% for order in orders %}<tr><td>#{{ order.id }}</td><td>{{ order.customer_name or 'Walk-in' }}</td><td>{{ order.channel }}</td><td>{{ money(order.total) }}</td><td>{{ order.status }}{% if order.payment_method == 'gcash' %}<br><small>GCash · {{ order.payment_status }}</small>{% endif %}</td><td>{% if order.payment_method == 'gcash' %}<code>{{ order.gcash_reference or 'Not submitted' }}</code>{% else %}—{% endif %}</td><td>{% if order.status not in ['completed','cancelled'] %}<form method="post" action="{{ url_for('order_status') }}" class="order-status-form"><input type="hidden" name="id" value="{{ order.id }}"><select name="status" class="order-status-select"><option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>{% if order.payment_method == 'gcash' %}<label class="payment-check order-verify" hidden><input type="checkbox" name="gcash_verified" value="yes"><span>GCash payment verified</span></label>{% endif %}<button class="small">Update</button></form>{% endif %}</td><td><a href="{{ url_for('receipt', order_id=order.id) }}">View</a></td></tr>
+{% else %}<tr><td colspan="8" class="muted">No orders found.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('.order-status-form').forEach(form=>{const select=form.querySelector('.order-status-select'),verify=form.querySelector('.order-verify');if(!verify)return;const check=verify.querySelector('input');const refresh=()=>{verify.hidden=select.value!=='completed';check.required=select.value==='completed';};select.addEventListener('change',refresh);refresh();});
+</script>{% endblock %}

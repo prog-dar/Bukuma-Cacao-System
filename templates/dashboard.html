@@ -1,0 +1,32 @@
+{% extends 'base.html' %}{% block title %}Dashboard{% endblock %}
+{% block content %}
+{% if role == 'admin' %}
+  <h1>Administrator Dashboard</h1><p class="muted">Manage inventory, suppliers, and the overall store performance.</p>
+  <div class="cards">
+    <div class="stat"><span>Today's sales</span><strong>{{ money(stats.sales) }}</strong></div>
+    <div class="stat"><span>Pending orders</span><strong>{{ stats.pending }}</strong></div>
+    <div class="stat"><span>Low-stock items</span><strong>{{ stats.low_stock }}</strong></div>
+    <div class="stat"><span>Purchase orders</span><strong>{{ stats.purchases }}</strong></div>
+  </div>
+  <section class="panel"><h2>Low stock alerts</h2>
+    <div class="tablewrap"><table><thead><tr><th>Item</th><th>Category</th><th>Stock</th><th>Reorder level</th></tr></thead><tbody>
+    {% for item in low_items %}<tr><td>{{ item.name }}</td><td>{{ item.category }}</td><td>{{ item.stock }} {{ item.unit if item.unit is defined else '' }}</td><td>{{ item.reorder_level }}</td></tr>{% else %}<tr><td colspan="4" class="muted">No low-stock items.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+{% else %}
+  <h1>Staff Dashboard</h1><p class="muted">Your sales counter workspace. Review today's sales and continue processing customer orders.</p>
+  <div class="cards">
+    <div class="stat"><span>Today's revenue</span><strong>{{ money(stats.today_revenue) }}</strong></div>
+    <div class="stat"><span>Completed orders today</span><strong>{{ stats.today_orders }}</strong></div>
+    <div class="stat"><span>Orders to process</span><strong>{{ stats.open_orders }}</strong></div>
+    <div class="stat"><span>This month's revenue</span><strong>{{ money(stats.month_revenue) }}</strong></div>
+  </div>
+  <div class="toolbar"><a class="button" href="{{ url_for('pos') }}">Open Point of Sale</a><a class="button secondary" href="{{ url_for('orders') }}">View Orders</a><a class="button secondary" href="{{ url_for('reports') }}">Sales Reports</a></div>
+  <section class="panel"><div class="section-heading"><div><h2>Recent completed sales</h2><p class="muted">Latest transactions recorded by the store.</p></div><a class="button secondary small" href="{{ url_for('reports') }}">View reports</a></div>
+    <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Date completed</th><th>Customer</th><th>Payment</th><th>Total</th></tr></thead><tbody>
+    {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">No completed sales yet. New POS transactions will appear here.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  <section class="panel"><h2>Staff workspace</h2><p class="muted">Use POS to record walk-in purchases, Orders to process customer orders, and Sales Reports to review completed sales. Inventory cost and stock valuation are restricted to administrators.</p></section>
+{% endif %}
+{% endblock %}

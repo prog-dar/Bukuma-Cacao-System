@@ -1,0 +1,8 @@
+{% extends 'base.html' %}{% block title %}Server Error{% endblock %}
+{% block content %}
+<section class="panel narrow"><h1>Unable to open this page</h1>
+<p>The system encountered an unexpected error. Your inventory and sales records have not been reset.</p>
+<p class="muted">If you are the administrator, check <code>instance/bukuma_server_errors.log</code> in the project folder for the latest traceback. You can also run <code>RUN_BUKUMA_DIAGNOSIS.bat</code>.</p>
+<p><a class="button secondary" href="{{ url_for('index') }}">Return to home</a></p>
+</section>
+{% endblock %}

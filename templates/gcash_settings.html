@@ -1,0 +1,23 @@
+{% extends 'base.html' %}{% block title %}GCash Payment Settings{% endblock %}
+{% block content %}
+<div class="payment-page-heading"><p class="eyebrow">ADMINISTRATION · PAYMENT METHODS</p><h1>GCash QR Payment Settings</h1><p class="muted">Configure your real, merchant-issued GCash payment QR once. It will appear automatically when GCash is selected at POS and online checkout.</p></div>
+<div class="payment-settings-grid"><section class="panel"><h2>Payment recipient</h2>
+  <form method="post" enctype="multipart/form-data" class="gcash-settings-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Merchant / receiving account name<input type="text" name="merchant_name" maxlength="100" required value="{{ gcash.merchant_name }}" placeholder="Bukuma Cacao Production"></label>
+    <label>Account number or merchant label (optional)<input type="text" name="account_label" maxlength="50" value="{{ gcash.account_label }}" placeholder="GCash merchant name or number"></label>
+    <div class="qr-source-box"><strong>Option A — Upload your official GCash QR</strong>
+      <label>GCash QR picture (JPG, PNG, WebP up to 2 MB)<input name="official_qr_image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <p class="muted">Recommended: use the QR displayed in your own GCash or merchant account. You do not need to recreate it.</p>
+    </div>
+    <div class="qr-source-box"><strong>Option B — Generate QR from official merchant QR data</strong>
+      <label>Original QR payment payload (optional)<textarea name="merchant_qr_payload" rows="3" maxlength="2048" placeholder="Paste the exact payment QR payload from your merchant provider; not just a phone number"></textarea></label>
+      <p class="muted">Use only a real provider-issued payment payload. The app will render this exact data as a scannable QR; it cannot turn a phone number into a working GCash payment QR.</p>
+    </div>
+    <label class="payment-check"><input type="checkbox" name="confirm_official" value="yes" required><span>I confirm this QR belongs to the GCash account receiving Bukuma Cacao payments.</span></label>
+    <button type="submit">Save GCash payment settings</button>
+  </form>
+</section>
+<section class="panel gcash-merchant-preview"><h2>Current QR preview</h2>{% if gcash.configured %}<img class="gcash-qr-image" src="{{ url_for('gcash_qr') }}" alt="Configured GCash QR"><h3>{{ gcash.merchant_name }}</h3><p class="muted">{{ gcash.account_label }}</p><span class="payment-ready">QR configured</span>{% else %}<div class="gcash-no-qr">No payment QR configured yet.</div>{% endif %}
+<p class="payment-hint"><strong>Important:</strong> A static GCash QR may require the customer to type the exact order amount manually. A QR code is not a payment confirmation. Staff must verify payment before marking an order paid. Dynamic amount-locked payment and automatic payment verification require a supported payment provider integration.</p></section></div>
+{% endblock %}

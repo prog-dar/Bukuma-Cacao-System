@@ -1,0 +1,11 @@
+{% extends 'base.html' %}{% block title %}Shop cacao products{% endblock %}
+{% block content %}
+<h1>Shop cacao products</h1><p class="muted">Browse available finished cacao products.</p>
+<div class="productgrid">
+{% for item in items %}{% set img=image_filename(item.id) %}<section class="product">
+  {% if img %}<img class="shop-product-photo" src="{{ url_for('static', filename=img) }}" alt="{{ item.name }}">{% else %}<div class="shop-product-photo product-symbol" style="display:grid;place-items:center;height:100px">B</div>{% endif %}
+  <h3>{{ item.name }}</h3>{% if item.pack_grams %}<p class="pack-size-subtitle">{{ item.pack_grams }} grams per pack</p>{% endif %}<p>{% if item.price > 0 %}{{ money(item.price) }}{% else %}Price to be announced{% endif %} / {{ item.unit }}</p><p class="muted">Available: {{ item.stock|int if item.pack_grams else item.stock }} {{ item.unit }}</p>
+  {% if item.available_stock > 0 %}<form method="post" action="{{ url_for('cart_add') }}"><input type="hidden" name="item_id" value="{{ item.id }}"><label>Qty<input type="number" min="1" max="{{ item.available_stock|int }}" name="qty" value="1"></label><button>Add to cart</button></form>{% else %}<span class="pill">Out of stock</span>{% endif %}
+</section>{% else %}<section class="panel"><p class="muted">No finished products are listed yet.</p></section>{% endfor %}
+</div><p><a class="button" href="{{ url_for('cart') }}">View cart ({{ cart_count }})</a> {% if current_user and current_user.role == 'customer' %}<a class="button secondary" href="{{ url_for('my_orders') }}">My orders</a>{% endif %}</p>
+{% endblock %}

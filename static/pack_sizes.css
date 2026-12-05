@@ -1,0 +1,71 @@
+/* Bukuma Cacao pack size management. Layered on top of the existing style.css. */
+.pack-pricing-panel{border:1px solid #dfc9b4;background:linear-gradient(145deg,#fffefd,#fff8f1);}
+.pack-section-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:22px;}
+.pack-section-heading h2{margin:5px 0 7px;}
+.pack-section-heading p{margin:0;}
+.pack-kicker{font-size:11px;font-weight:800;letter-spacing:.12em;color:#9b643b;}
+.pack-pill{display:inline-flex;padding:8px 12px;border-radius:999px;color:#784422;background:#f4e4d2;font-size:12px;font-weight:700;white-space:nowrap;}
+.pack-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:18px;}
+.pack-form-grid>label{min-width:0;display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:700;color:#563c2e;}
+.pack-form-grid>label input{width:100%;min-width:0;box-sizing:border-box;}
+.pack-form-grid>label small{font-weight:400;line-height:1.5;}
+.pack-form-grid .pack-span-2{grid-column:span 2;}
+.pack-preview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0 12px;}
+.pack-preview>div{border:1px solid #e9dacb;background:white;border-radius:12px;padding:17px;min-width:0;}
+.pack-preview span{display:block;color:#756052;font-size:12px;font-weight:700;margin-bottom:9px;}
+.pack-preview strong{display:block;color:#3e271d;font-size:21px;overflow-wrap:anywhere;}
+.pack-preview .pack-preview-highlight{color:#864618;}
+.pack-pricing-note{font-size:12px;line-height:1.5;margin-bottom:18px;}
+.family-chips{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:22px;padding-top:16px;border-top:1px solid #eadfda;}
+.family-chips>strong{font-size:12px;color:#64432f;}
+.family-chip{border-radius:20px;border:1px solid #decabb;padding:7px 11px;font-size:12px;color:#734528;background:#fff;}
+.pack-cost-note{display:block;color:#7c6c5f;margin-top:5px;font-size:11px;}
+.pack-edit{margin-top:8px;}
+.pack-edit>summary{cursor:pointer;font-weight:700;color:#8a4f2b;font-size:12px;}
+.pack-edit-form{display:grid;gap:10px;min-width:225px;max-width:310px;padding:12px;margin-top:10px;border:1px solid #e8d8c9;border-radius:12px;background:#fffbf7;}
+.pack-edit-form label{display:flex;flex-direction:column;gap:5px;font-size:12px;color:#503a30;}
+.pack-edit-form input{width:100%;box-sizing:border-box;}
+.pack-size-subtitle{font-size:12px;color:#97582b;font-weight:700;margin:4px 0;}
+@media(max-width:1050px){.pack-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.pack-preview{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:600px){.pack-form-grid{grid-template-columns:1fr;}.pack-form-grid .pack-span-2{grid-column:span 1;}.pack-preview{grid-template-columns:1fr 1fr;}.pack-preview strong{font-size:17px;}}
+
+.pack-group-block{margin:18px 0 22px;}.pack-group-block h3{font-size:17px;color:#5b3422;margin:0 0 11px;}.pack-group-block table td{vertical-align:middle;}
+
+.pack-reference-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-bottom:10px;}
+.pack-reference-form label{display:flex;flex-direction:column;gap:5px;color:#65432e;font-weight:700;font-size:12px;}
+.pack-reference-form input{max-width:180px;}
+.pack-reference-form button{align-self:end;}
+#existingFamilyNote{margin-top:0;color:#7a4d2b;}
+
+/* Simplified grams × price-per-gram interface */
+.pack-primary-grid{grid-template-columns:1.3fr .9fr .9fr;gap:18px;align-items:start;}
+.pack-family-field{min-width:0;}
+.pack-required{color:#a35232;}
+.pack-quick-sizes{display:flex;flex-wrap:wrap;gap:6px;margin:5px 0 0;}
+.pack-size-chip{border:1px solid #ddc9b7;border-radius:9px;background:#fff;padding:7px 10px;color:#754527;font-size:12px;font-weight:750;cursor:pointer;}
+.pack-size-chip.selected,.pack-size-chip:hover{background:#784522;border-color:#784522;color:#fff;}
+.pack-total-preview{display:flex;justify-content:space-between;gap:18px;align-items:stretch;background:linear-gradient(112deg,#4c2b20,#7e4527);color:#fff;padding:23px 26px;border-radius:16px;margin:24px 0 16px;}
+.pack-total-copy{display:flex;flex-direction:column;gap:7px;min-width:0;}
+.pack-total-eyebrow{font-size:11px;font-weight:800;letter-spacing:.11em;color:#f0caa9;}
+.pack-total-copy>strong{font-size:clamp(29px,4vw,42px);font-weight:850;letter-spacing:-.04em;line-height:1.15;}
+.pack-equation{display:flex;flex-wrap:wrap;gap:5px;color:#f6ded0;font-size:13px;}
+.pack-total-copy .muted{color:#e4bfa7;font-size:12px;}
+.pack-total-aside{display:flex;flex-direction:column;justify-content:center;gap:7px;min-width:180px;padding-left:24px;border-left:1px solid #ffffff40;}
+.pack-total-aside>span:first-child{color:#f0caa9;font-size:12px;font-weight:700;}
+.pack-total-aside>strong{font-size:21px;color:#fff;}
+.pack-total-aside .pack-validation{font-size:12px;color:#f0d4bd;max-width:250px;}
+.pack-advanced{border:1px solid #e6d6c5;border-radius:12px;margin:15px 0;padding:14px 17px;background:#fffdf9;}
+.pack-advanced>summary,.pack-other-items>summary,.pack-bulk-control>summary{cursor:pointer;font-size:13px;font-weight:800;color:#754527;}
+.pack-advanced[open]>summary{margin-bottom:18px;}
+.pack-advanced-grid{margin-bottom:0;}
+.pack-duplicate-message{color:#a72d1d!important;font-weight:750;margin:8px 0 14px;}
+.pack-list-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;}
+.pack-list-heading h3{margin:0;}
+.pack-bulk-control{margin:14px 0 24px;padding:12px 16px;border:1px dashed #dcc4ad;border-radius:12px;}
+.pack-bulk-control[open]>summary{margin-bottom:12px;}
+.pack-other-items{padding:22px;}
+.pack-other-items>summary{font-size:16px;}
+.pack-other-items form{padding-top:20px;}
+#savePackButton:disabled{opacity:.55;cursor:not-allowed;}
+@media(max-width:900px){.pack-primary-grid{grid-template-columns:1fr 1fr;}.pack-family-field{grid-column:1/-1;}}
+@media(max-width:600px){.pack-primary-grid{grid-template-columns:1fr;}.pack-family-field{grid-column:auto;}.pack-total-preview{flex-direction:column;padding:18px;}.pack-total-aside{border-left:0;border-top:1px solid #ffffff40;padding:13px 0 0;min-width:0;}}

@@ -1,0 +1,102 @@
+{% extends 'base.html' %}{% block title %}Orders{% endblock %}
+{% block content %}
+<style>
+.bk-orders{max-width:1500px;margin:0 auto;color:var(--ink,#33251d)}
+.bk-orders *{box-sizing:border-box}
+.bk-orders-head{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:23px}
+.bk-orders-head h1{font-size:clamp(25px,3vw,32px);margin:0 0 6px;font-weight:850}
+.bk-orders-head p{color:var(--muted,#806e60);margin:0;font-size:14px}
+.bk-orders-tag{padding:10px 15px;border-radius:999px;background:#f1e4d7;color:#69452e;font-weight:750;font-size:12px}
+.bk-order-filters{display:flex;flex-wrap:wrap;gap:10px;margin:0 0 22px}
+.bk-order-filter{display:inline-flex;align-items:center;justify-content:center;padding:11px 18px;min-height:43px;border:1px solid #e4d6ca;border-radius:12px;background:#fff;color:#61432f;font-size:13px;font-weight:750;text-decoration:none;transition:background .2s,border-color .2s}
+.bk-order-filter:hover{background:#f8f1eb;border-color:#b88e70}
+.bk-order-filter.is-active{background:#603d2a;color:#fff;border-color:#603d2a;box-shadow:0 5px 15px #603d2a24}
+.bk-orders-panel{padding:22px;border:1px solid #e7d9cd;background:#fff;border-radius:20px;box-shadow:0 8px 28px #4b2e1a0b}
+.bk-orders-panel-title{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:0 0 16px}
+.bk-orders-panel-title h2{font-size:17px;margin:0;font-weight:800}
+.bk-orders-count{font-size:12px;color:#806e60}
+.bk-orders-scroll{overflow-x:auto;border:1px solid #e8ddd3;border-radius:13px}
+.bk-orders-table{width:100%;min-width:1020px;border-collapse:collapse;font-size:13px}
+.bk-orders-table th{background:#f5efe9;color:#74533c;text-align:left;padding:17px 14px;font-size:11px;letter-spacing:.65px;text-transform:uppercase;font-weight:850;white-space:nowrap}
+.bk-orders-table td{padding:18px 14px;border-top:1px solid #f0e7e0;vertical-align:middle}
+.bk-orders-table tbody tr:hover{background:#fcf9f6}
+.bk-order-id{font-weight:850;color:#825438}
+.bk-order-customer{font-weight:750;color:#35261d}
+.bk-order-total{font-size:15px;font-weight:850;white-space:nowrap;color:#4b2f20;font-variant-numeric:tabular-nums}
+.bk-order-channel,.bk-order-status{display:inline-flex;align-items:center;padding:7px 11px;border-radius:999px;font-size:11px;font-weight:800;text-transform:capitalize;white-space:nowrap}
+.bk-order-channel{background:#f0f2f5;color:#4f5e70}
+.bk-order-channel.is-online{background:#eaf2ff;color:#3269ae}
+.bk-order-channel.is-pos{background:#e9f5ec;color:#28764a}
+.bk-order-status.is-completed{background:#e7f5eb;color:#267047}
+.bk-order-status.is-pending{background:#fff3d9;color:#966315}
+.bk-order-status.is-ready{background:#e8f1ff;color:#315fa2}
+.bk-order-status.is-cancelled{background:#ffebea;color:#ad4541}
+.bk-order-payment{display:block;color:#8a796c;font-size:11px;margin-top:6px}
+.bk-order-reference{display:inline-block;background:#f8f4f0;border:1px solid #eee2d8;border-radius:8px;padding:8px 10px;font-size:12px;white-space:nowrap}
+.bk-order-status-form{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.bk-order-status-form select{width:128px;max-width:100%;padding:9px;border:1px solid #dccbbb;border-radius:9px;background:#fff;color:#463125;font-size:12px}
+.bk-order-status-form button{border:0;border-radius:9px;padding:10px 12px;background:#69442e;color:white;font-weight:750;font-size:12px;cursor:pointer}
+.bk-order-status-form button:hover{background:#482c1c}
+.bk-order-verify{display:flex;align-items:center;gap:6px;width:100%;font-size:11px;color:#765c47}
+.bk-order-verify[hidden]{display:none!important}
+.bk-order-receipt{display:inline-flex;padding:9px 13px;background:#f4e9df;border:1px solid #e5d2c2;border-radius:9px;text-decoration:none;color:#71462c;font-weight:800;white-space:nowrap}
+.bk-order-receipt:hover{background:#69442e;color:#fff}
+.bk-order-finished{font-size:12px;color:#8a796c}
+.bk-orders-empty{text-align:center;padding:45px 15px!important;color:#89786a}
+@media(max-width:700px){.bk-orders-head{align-items:flex-start}.bk-orders-tag{display:none}.bk-orders-panel{padding:13px}.bk-order-filters{gap:7px}.bk-order-filter{padding:9px 12px;font-size:12px}}
+</style>
+<div class="bk-orders">
+  <header class="bk-orders-head">
+    <div><h1>Order Management</h1><p>Review customer purchases, verify payments and update order progress.</p></div>
+    <span class="bk-orders-tag">Bukuma Cacao · Orders</span>
+  </header>
+  {% set selected_status = request.args.get('status', 'all') %}
+  <nav class="bk-order-filters" aria-label="Filter orders by status">
+    <a class="bk-order-filter {% if selected_status == 'all' %}is-active{% endif %}" href="{{ url_for('orders') }}">All orders</a>
+    {% for key in ['pending','ready','completed','cancelled'] %}
+    <a class="bk-order-filter {% if selected_status == key %}is-active{% endif %}" href="{{ url_for('orders', status=key) }}">{{ key|title }}</a>
+    {% endfor %}
+  </nav>
+  <section class="bk-orders-panel">
+    <div class="bk-orders-panel-title"><h2>Order records</h2><span class="bk-orders-count">{{ orders|length }} shown</span></div>
+    <div class="bk-orders-scroll">
+      <table class="bk-orders-table">
+        <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Total</th><th>Status</th><th>GCash reference</th><th>Update</th><th>Receipt</th></tr></thead>
+        <tbody>
+        {% for order in orders %}
+          <tr>
+            <td class="bk-order-id">#{{ order.id }}</td>
+            <td class="bk-order-customer">{{ order.customer_name or 'Walk-in' }}</td>
+            <td><span class="bk-order-channel {% if order.channel == 'online' %}is-online{% elif order.channel == 'pos' %}is-pos{% endif %}">{{ order.channel }}</span></td>
+            <td class="bk-order-total">{{ money(order.total) }}</td>
+            <td><span class="bk-order-status is-{{ order.status }}">{{ order.status|title }}</span>
+            {% if order.payment_method == 'gcash' %}<span class="bk-order-payment">GCash · {{ order.payment_status }}</span>{% endif %}</td>
+            <td>{% if order.payment_method == 'gcash' %}<code class="bk-order-reference">{{ order.gcash_reference or 'Not submitted' }}</code>{% else %}—{% endif %}</td>
+            <td>
+              {% if order.status not in ['completed','cancelled'] %}
+              <form method="post" action="{{ url_for('order_status') }}" class="order-status-form bk-order-status-form">
+                <input type="hidden" name="id" value="{{ order.id }}">
+                <select name="status" class="order-status-select" aria-label="Change order {{ order.id }} status">
+                  <option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
+                </select>
+                {% if order.payment_method == 'gcash' %}
+                <label class="payment-check order-verify bk-order-verify" hidden><input type="checkbox" name="gcash_verified" value="yes"><span>GCash payment verified</span></label>
+                {% endif %}
+                <button type="submit">Update</button>
+              </form>
+              {% else %}<span class="bk-order-finished">Finalized</span>{% endif %}
+            </td>
+            <td><a class="bk-order-receipt" href="{{ url_for('receipt', order_id=order.id) }}">View receipt</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="bk-orders-empty">No orders found for this filter.</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+document.querySelectorAll('.order-status-form').forEach(form=>{const select=form.querySelector('.order-status-select'),verify=form.querySelector('.order-verify');if(!verify)return;const check=verify.querySelector('input');const refresh=()=>{verify.hidden=select.value!=='completed';check.required=select.value==='completed';};select.addEventListener('change',refresh);refresh();});
+</script>{% endblock %}

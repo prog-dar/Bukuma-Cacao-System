@@ -1,0 +1,124 @@
+{% extends 'base.html' %}
+{% block title %}Sales Reports{% endblock %}
+{% block content %}
+<div class="report-page">
+  <div class="report-page-head">
+    <div>
+      <p class="report-eyebrow">BUKUMA CACAO / BUSINESS ANALYTICS</p>
+      <h1>Sales tracking report</h1>
+      <p class="muted">A live overview of completed orders, product performance, and revenue in Philippine pesos.</p>
+    </div>
+    <button type="button" class="button secondary report-print" onclick="window.print()" aria-label="Print this report">Print report</button>
+  </div>
+
+  <div class="cards report-kpis">
+    <div class="stat"><span>Completed sales</span><strong>{{ sales.n }}</strong><small>All-time completed orders</small></div>
+    <div class="stat"><span>Total revenue</span><strong>{{ money(sales.total) }}</strong><small>Completed orders only</small></div>
+    <div class="stat"><span>Average sale</span><strong>{{ money(sales.average_sale) }}</strong><small>Per completed order</small></div>
+    <div class="stat"><span>Products sold</span><strong>{{ products|length }}</strong><small>Distinct products sold</small></div>
+  </div>
+
+  <div class="report-board">
+    <section class="panel report-chart-panel report-span-full" aria-labelledby="monthly-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">REVENUE TREND</p><h2 id="monthly-title">Monthly revenue</h2><p class="muted">Last six months · Completed sales</p></div><span class="report-chart-key"><span class="report-key-dot cocoa"></span> Revenue (₱)</span></div>
+      {% if month_max > 0 %}
+      <div class="report-chart-gridlines" aria-label="Bar chart of monthly revenue">
+        <div class="report-bar-chart report-month-bars">
+          {% for month in monthly_series %}
+          {% set height_percent = (month.revenue / month_max * 100) if month_max else 0 %}
+          <div class="report-bar-item" title="{{ month.title }} · {{ money(month.revenue) }} · {{ month.orders }} orders">
+            <div class="report-bar-value">{{ money(month.revenue) if month.revenue else '₱0' }}</div>
+            <div class="report-bar-well"><div class="report-bar report-bar-brown" style="height: {{ height_percent|round(2) }}%"></div></div>
+            <div class="report-bar-label">{{ month.label }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}<div class="report-chart-empty">No completed sales in the last six months.</div>{% endif %}
+    </section>
+
+    <section class="panel report-chart-panel report-span-full" aria-labelledby="product-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">PRODUCT PERFORMANCE</p><h2 id="product-title">Product revenue</h2><p class="muted">Top eight products by completed sales revenue</p></div><span class="report-chart-key"><span class="report-key-dot orange"></span> Revenue (₱)</span></div>
+      {% if products %}
+      {% set product_peak = products[0].revenue|float %}
+      <div class="report-chart-gridlines">
+        <div class="report-bar-chart report-product-bars">
+          {% for product in products[:8] %}
+          {% set height_percent = ((product.revenue|float) / product_peak * 100) if product_peak else 0 %}
+          <div class="report-bar-item" title="{{ product.name }} · {{ money(product.revenue) }} · {{ product.qty }} {{ product.unit }} sold">
+            <div class="report-bar-value">{{ money(product.revenue) }}</div>
+            <div class="report-bar-well"><div class="report-bar report-bar-color-{{ loop.index0 % 8 }}" style="height: {{ height_percent|round(2) }}%"></div></div>
+            <div class="report-bar-label report-name-label">{{ product.name }}</div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      {% else %}<div class="report-chart-empty">Product revenue will appear when a sale is completed.</div>{% endif %}
+    </section>
+
+    <section class="panel report-chart-panel" aria-labelledby="breakdown-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">SALES MIX</p><h2 id="breakdown-title">Revenue breakdown</h2><p class="muted">Share of product sales revenue</p></div></div>
+      {% if products %}
+      <div class="report-donut-layout">
+        <div class="report-donut-wrap">
+          <svg id="report-donut" class="report-donut" viewBox="0 0 240 240" role="img" aria-label="Revenue share by product">
+            <circle cx="120" cy="120" r="84" fill="none" stroke="#eee8e0" stroke-width="36"></circle>
+          </svg>
+          <div class="report-donut-center"><small>Total product revenue</small><strong id="report-donut-total">—</strong></div>
+        </div>
+        <div id="report-donut-legend" class="report-donut-legend"></div>
+      </div>
+      {% else %}<div class="report-chart-empty">No product revenue to break down yet.</div>{% endif %}
+    </section>
+
+    <section class="panel report-chart-panel" aria-labelledby="income-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">BY PRODUCT</p><h2 id="income-title">Total income per item</h2><p class="muted">Completed sales revenue · Top eight products</p></div><span class="report-chart-key"><span class="report-key-dot green"></span> Revenue (₱)</span></div>
+      {% if products %}
+      <div class="report-line-wrap"><svg id="report-product-line" class="report-line-svg" viewBox="0 0 760 315" role="img" aria-label="Revenue per product line chart" preserveAspectRatio="xMidYMid meet"></svg></div>
+      {% else %}<div class="report-chart-empty">No product income to chart yet.</div>{% endif %}
+    </section>
+
+    <section class="panel report-chart-panel" aria-labelledby="daily-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">SHORT-TERM ACTIVITY</p><h2 id="daily-title">Daily sales trend</h2><p class="muted">Last seven days</p></div><span class="report-chart-key"><span class="report-key-dot cocoa"></span> Revenue (₱)</span></div>
+      {% if daily_max > 0 %}
+      <div class="report-chart-gridlines report-chart-gridlines-short"><div class="report-bar-chart report-daily-bars">
+        {% for day in daily_series %}
+        {% set height_percent = (day.revenue / daily_max * 100) if daily_max else 0 %}
+        <div class="report-bar-item" title="{{ day.title }} · {{ money(day.revenue) }} · {{ day.orders }} orders">
+          <div class="report-bar-value">{{ money(day.revenue) if day.revenue else '₱0' }}</div><div class="report-bar-well"><div class="report-bar report-bar-brown" style="height: {{ height_percent|round(2) }}%"></div></div><div class="report-bar-label">{{ day.label }}</div>
+        </div>
+        {% endfor %}
+      </div></div>
+      {% else %}<div class="report-chart-empty">No completed sales in the last seven days.</div>{% endif %}
+    </section>
+
+    <section class="panel report-chart-panel" aria-labelledby="payment-title">
+      <div class="report-chart-heading"><div><p class="report-eyebrow">CHECKOUT</p><h2 id="payment-title">Sales by payment method</h2><p class="muted">Cash and GCash transactions completed</p></div></div>
+      {% if payment_rows %}
+      <div class="report-payment-list">
+        {% for payment in payment_rows %}
+        {% set percent = ((payment.revenue|float) / payment_max * 100) if payment_max else 0 %}
+        <div class="report-payment-row"><div class="report-payment-title"><strong>{{ payment.payment_method|upper }}</strong><span>{{ payment.orders_count }} transactions · {{ money(payment.revenue) }}</span></div><div class="report-payment-rail"><div style="width: {{ percent|round(2) }}%" class="report-payment-fill {% if payment.payment_method|lower == 'gcash' %}gcash{% endif %}"></div></div></div>
+        {% endfor %}
+      </div>
+      {% else %}<div class="report-chart-empty">No completed payments yet.</div>{% endif %}
+    </section>
+  </div>
+
+  <section class="panel report-table-panel" aria-labelledby="sales-table-title">
+    <div class="report-table-heading"><div><p class="report-eyebrow">DETAILED TRANSACTIONS</p><h2 id="sales-table-title">Sales by product</h2></div><span class="report-table-caption">Completed orders · All time</span></div>
+    {% if current_user.role == 'admin' %}<p class="report-note">Estimated gross profit uses current product costs; it is not a historical profit ledger. Shipping, returns and markups are not included unless recorded in the source sales data.</p>{% endif %}
+    <div class="tablewrap"><table><thead><tr><th>Product</th><th>Quantity sold</th><th>Unit</th><th>Total revenue</th>{% if current_user.role == 'admin' %}<th>Estimated gross profit</th>{% endif %}</tr></thead><tbody>
+      {% for product in products %}<tr><td><strong>{{ product.name }}</strong></td><td>{{ product.qty }}</td><td>{{ product.unit }}</td><td class="report-money">{{ money(product.revenue) }}</td>{% if current_user.role == 'admin' %}<td class="report-money">{{ money(product.profit) if product.profit is not none else 'Not available' }}</td>{% endif %}</tr>{% else %}<tr><td colspan="{% if current_user.role == 'admin' %}5{% else %}4{% endif %}">No completed product sales found.</td></tr>{% endfor %}
+    </tbody></table></div>
+  </section>
+  {% if current_user.role == 'admin' %}
+  <section class="panel report-table-panel" aria-labelledby="stock-table-title"><div class="report-table-heading"><div><p class="report-eyebrow">INVENTORY</p><h2 id="stock-table-title">Stock valuation</h2></div></div><div class="tablewrap"><table><thead><tr><th>Product</th><th>Category</th><th>Stock</th><th>Cost per unit</th><th>Stock value</th></tr></thead><tbody>{% for item in stock_values %}<tr><td>{{ item.name }}</td><td>{{ item.category }}</td><td>{{ item.stock }} {{ item.unit }}</td><td class="report-money">{{ money(item.cost) }} / {{ item.unit }}</td><td class="report-money">{{ money(item.value) }}</td></tr>{% else %}<tr><td colspan="5">No active inventory records.</td></tr>{% endfor %}</tbody></table></div></section>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+{{ super() }}
+<script type="application/json" id="bukuma-report-data">{{ products|tojson }}</script>
+<script src="{{ url_for('static', filename='reports_charts.js') }}" defer></script>
+{% endblock %}

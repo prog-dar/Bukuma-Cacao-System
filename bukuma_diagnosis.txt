@@ -1,0 +1,64 @@
+=================================================================
+BUKUMA CACAO - LOCAL ERROR DIAGNOSIS (READ-ONLY)
+=================================================================
+Project: C:\Bukuma_Connected
+Python: C:\Bukuma_Connected\.venv\Scripts\python.exe
+Version: 3.13.17
+[OK] File: app.py
+[OK] File: requirements.txt
+[OK] File: templates/base.html
+[OK] File: templates/login.html
+[OK] File: templates/register.html
+[OK] File: templates/pos.html
+[OK] File: templates/cart.html
+[OK] File: templates/orders.html
+[OK] File: templates/inventory.html
+[OK] File: templates/gcash_settings.html
+[OK] File: templates/gcash_pay.html
+[OK] File: templates/server_error.html
+[OK] Asset: static/style.css
+[OK] Asset: static/payments.css
+[OK] Asset: static/pack_sizes.css
+[OK] Asset: static/password_toggle.js
+[OK] Python app.py syntax
+[OK] Python endpoint: gcash_admin
+[OK] Python endpoint: gcash_qr
+[OK] Python endpoint: gcash_pay_order
+[OK] Python endpoint: pos
+[OK] Python endpoint: orders
+[OK] Python endpoint: login
+[OK] Python endpoint: register
+[OK] Python endpoint: index
+[OK] Python endpoint: inventory
+[OK] Python dependency: flask
+[OK] Python dependency: pymysql
+[OK] Python dependency: PIL
+[OK] Python dependency: qrcode
+[OK] Python dependency: jinja2
+[OK] Template syntax: base.html
+[OK] Template syntax: cart.html
+[OK] Template syntax: dashboard.html
+[OK] Template syntax: error.html
+[OK] Template syntax: gcash_pay.html
+[OK] Template syntax: gcash_settings.html
+[OK] Template syntax: inventory.html
+[OK] Template syntax: login.html
+[OK] Template syntax: my_orders.html
+[OK] Template syntax: orders.html
+[OK] Template syntax: pos.html
+[OK] Template syntax: receipt.html
+[OK] Template syntax: register.html
+[OK] Template syntax: reports.html
+[OK] Template syntax: server_error.html
+[OK] Template syntax: shop.html
+[OK] Template syntax: supplier.html
+[OK] Template syntax: suppliers.html
+Database target: 127.0.0.1:3306/bukuma_cacao
+[ACTION NEEDED] Missing column orders.gcash_reference; the additive migration may not have completed (do not reimport setup.sql).
+[OK] DB column: orders.payment_status
+[ACTION NEEDED] Missing column items.pack_grams; the additive migration may not have completed (do not reimport setup.sql).
+[ACTION NEEDED] Missing column items.gram_price; the additive migration may not have completed (do not reimport setup.sql).
+
+Summary: 3 issue(s) flagged
+Correct the flagged issues, restart the Python app, then test again.
+NOTE: This tool does not change your MySQL data or GCash settings.
