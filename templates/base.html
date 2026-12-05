@@ -47,6 +47,7 @@
         <a class="{% if request.endpoint == 'suppliers' %}active{% endif %}" href="{{ url_for('suppliers') }}"><span>♧</span>Suppliers</a>
         <a class="{% if request.endpoint == 'gcash_admin' %}active{% endif %}" href="{{ url_for('gcash_admin') }}"><span>▧</span>GCash Payment QR</a>
         <a class="{% if request.endpoint == 'reports' %}active{% endif %}" href="{{ url_for('reports') }}"><span>▥</span>Sales Reports</a>
+        <a class="{% if request.endpoint == 'user_accounts' %}active{% endif %}" href="{{ url_for('user_accounts') }}"><span>♙</span>User Accounts</a>
       {% endif %}
     
 {% if current_user and current_user.role == 'admin' %}<a href="{{ url_for('admin_sales.sales') }}"><span>▤</span>Manage Sales</a>{% endif %}

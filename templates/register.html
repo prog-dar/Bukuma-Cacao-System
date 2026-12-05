@@ -1,5 +1,17 @@
-{% extends 'base.html' %}{% block title %}Create account{% endblock %}
+{% extends 'base.html' %}{% block title %}Create customer account{% endblock %}
 {% block content %}
-<section class="panel narrow"><h1>Create customer account</h1>
-<form method="post"><label>Full name<input name="full_name" required></label><label>Username<input name="username" required></label><label for="registerPassword">Password (min. 6 characters)</label><div class="password-field"><input id="registerPassword" type="password" name="password" minlength="6" autocomplete="new-password" required><button type="button" class="show-password-button" data-password-toggle="registerPassword" aria-label="Show password" aria-pressed="false">Show</button></div><button>Create account</button></form>
-</section>{% endblock %}
+<section class="panel narrow login-panel">
+  <p class="eyebrow">CUSTOMER PORTAL</p>
+  <h1>Create customer account</h1>
+  <p class="muted">Set up an account to place and track your orders.</p>
+  <form method="post">
+    <label>Full name<input name="full_name" autocomplete="name" maxlength="150" required></label>
+    <label>Username<input name="username" autocomplete="username" maxlength="50" required></label>
+    <label for="registerPassword">Password (min. 6 characters)</label>
+    <div class="password-field"><input id="registerPassword" type="password" name="password" minlength="6" autocomplete="new-password" required><button type="button" class="show-password-button" data-password-toggle="registerPassword" aria-label="Show password" aria-pressed="false">Show</button></div>
+    <button>Create customer account</button>
+  </form>
+  <p class="portal-switch"><a href="{{ url_for('login', **{'for':'customer'}) }}">Return to customer sign in</a></p>
+  <p class="portal-switch"><a href="{{ url_for('login') }}">Choose a different sign-in page</a></p>
+</section>
+{% endblock %}

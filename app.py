@@ -845,7 +845,7 @@ def index():
 @app.route("/login", methods=["GET", "POST"])
 def login():
     required_role = request.args.get("for", "")
-    if required_role not in ("admin", "staff"):
+    if required_role not in ("admin", "staff", "customer", "supplier"):
         required_role = ""
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -897,6 +897,50 @@ def register():
             flash("Account created. Please log in.")
             return redirect(url_for("login"))
     return render_template("register.html")
+
+
+@app.route("/admin/user-accounts", methods=["GET", "POST"])
+@role_required("admin")
+def user_accounts():
+    if request.method == "POST":
+        full_name = request.form.get("full_name", "").strip()
+        username = request.form.get("username", "").strip()
+        role = request.form.get("role", "").strip()
+        password = request.form.get("password", "")
+        confirm_password = request.form.get("confirm_password", "")
+
+        if not full_name or not username:
+            flash("Enter the employee's name and username.", "error")
+        elif len(full_name) > 150 or len(username) > 50:
+            flash("Name must be 150 characters or fewer and username 50 characters or fewer.", "error")
+        elif role not in ("admin", "staff"):
+            flash("Choose either an admin or staff account.", "error")
+        elif len(password) < 12:
+            flash("Use a password with at least 12 characters for staff and admin accounts.", "error")
+        elif password != confirm_password:
+            flash("The passwords do not match.", "error")
+        elif fetch_one("SELECT id FROM users WHERE username=%s", (username,)):
+            flash("That username is already in use.", "error")
+        else:
+            try:
+                execute(
+                    "INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,%s)",
+                    (username, generate_password_hash(password, method="scrypt"), full_name, role),
+                )
+            except Exception:
+                if fetch_one("SELECT id FROM users WHERE username=%s", (username,)):
+                    flash("That username is already in use.", "error")
+                else:
+                    raise
+            else:
+                flash(f"{role.title()} account created. Share the login details securely.", "ok")
+                return redirect(url_for("user_accounts"))
+
+    accounts = fetch_all(
+        "SELECT id,username,full_name,role FROM users "
+        "WHERE role IN ('admin','staff') ORDER BY role,full_name,username"
+    )
+    return render_template("user_accounts.html", accounts=accounts)
 
 
 @app.route("/dashboard")

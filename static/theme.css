@@ -73,6 +73,27 @@ body {
 .theme-toggle:hover { background: rgba(255, 255, 255, .2); box-shadow: none; }
 .theme-toggle span:first-child { font-size: 15px; line-height: 1; }
 
+.portal-page { width: 100%; max-width: 1080px; margin: 0 auto; }
+.portal-page > h1 { margin-bottom: 6px; }
+.portal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin: 27px 0; }
+.portal-card { display: flex; flex-direction: column; align-items: flex-start; min-height: 285px; margin: 0; padding: 24px; }
+.portal-card .eyebrow { margin: 15px 0 6px; }
+.portal-card h2 { margin: 0 0 8px; }
+.portal-card .muted { margin-bottom: 19px; }
+.portal-icon { display: grid; width: 42px; height: 42px; place-items: center; border: 1px solid var(--line); border-radius: 13px; background: var(--surface-2); color: var(--accent); font-size: 20px; font-weight: 800; }
+.portal-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: auto; }
+.portal-note, .portal-switch { margin: 15px 0 0; color: var(--muted); font-size: 12px; }
+.portal-switch + .portal-switch { margin-top: 9px; }
+.login-panel .eyebrow { margin-bottom: 5px; }
+.login-panel form { margin-top: 22px; }
+.account-create-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; align-items: end; }
+.account-create-form label { min-width: 0; }
+.account-create-submit { display: grid; gap: 8px; justify-items: start; min-height: 70px; margin-bottom: 14px; }
+.account-create-submit .muted { margin: 0; font-size: 11px; }
+
+html[data-theme="dark"] .portal-icon { background: #30251f; border-color: #514137; color: #e5b58e; }
+html[data-theme="dark"] .account-create-panel { background: var(--surface); border-color: var(--line); }
+
 html[data-theme="dark"] body,
 html[data-theme="dark"] .app-shell,
 html[data-theme="dark"] .layout { background: var(--cream); color: var(--ink); }
@@ -195,6 +216,10 @@ html[data-theme="dark"] .show-password-button:hover { background: #423126; }
   .theme-toggle { width: 38px; min-width: 38px; padding: 7px; }
   .theme-toggle span:last-child { display: none; }
   .main-content { padding-left: 15px; padding-right: 15px; }
+  .portal-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 19px; }
+  .portal-card { min-height: 0; padding: 20px; }
+  .account-create-form { grid-template-columns: 1fr; gap: 0; }
+  .account-create-submit { min-height: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

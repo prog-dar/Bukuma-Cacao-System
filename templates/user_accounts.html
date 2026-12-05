@@ -1,0 +1,28 @@
+{% extends 'base.html' %}{% block title %}User accounts{% endblock %}
+{% block content %}
+<p class="eyebrow">ADMINISTRATION</p>
+<h1>User Accounts</h1>
+<p class="muted">Create and manage sign-in accounts for Bukuma staff and administrators. Customer accounts are created from the customer portal.</p>
+
+<section class="panel account-create-panel">
+  <div class="section-heading">
+    <div><h2>Create an admin or staff account</h2><p class="muted">Only administrators can create privileged accounts.</p></div>
+  </div>
+  <form method="post" class="account-create-form">
+    <label>Full name<input name="full_name" maxlength="150" autocomplete="name" required></label>
+    <label>Username<input name="username" maxlength="50" autocomplete="username" required></label>
+    <label>Account type<select name="role" required><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
+    <label>Password (12 characters minimum)<input type="password" name="password" minlength="12" autocomplete="new-password" required></label>
+    <label>Confirm password<input type="password" name="confirm_password" minlength="12" autocomplete="new-password" required></label>
+    <div class="account-create-submit"><button>Create account</button><span class="muted">Give the new user their sign-in details privately.</span></div>
+  </form>
+</section>
+
+<section class="panel">
+  <div class="section-heading"><div><h2>Admin and staff accounts</h2><p class="muted">Customer and supplier accounts are not shown here.</p></div><span class="pill">{{ accounts|length }} accounts</span></div>
+  <div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th></tr></thead><tbody>
+    {% for account in accounts %}<tr><td><strong>{{ account.full_name }}</strong></td><td>{{ account.username }}</td><td><span class="pill">{{ account.role|title }}</span></td></tr>
+    {% else %}<tr><td colspan="3" class="muted">No admin or staff accounts found.</td></tr>{% endfor %}
+  </tbody></table></div>
+</section>
+{% endblock %}

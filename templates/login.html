@@ -1,17 +1,70 @@
-{% extends 'base.html' %}{% block title %}Login{% endblock %}
+{% extends 'base.html' %}{% block title %}{% if required_role %}{{ required_role|title }} sign in{% else %}Choose a sign-in page{% endif %}{% endblock %}
 {% block content %}
-<section class="panel narrow">
-  <h1>{% if required_role %}{{ required_role|title }} Login{% else %}Login{% endif %}</h1>
-  {% if required_role == 'staff' %}<p class="muted">Staff access: point of sale, order processing, and sales reports.</p>
-  {% elif required_role == 'admin' %}<p class="muted">Administrator access: inventory, suppliers, sales reports, and system management.</p>{% endif %}
-  <form method="post" action="{{ url_for('login', **({'for':required_role} if required_role else {})) }}">
-    <label>Username<input name="username" autocomplete="username" required></label>
-    <label for="loginPassword">Password</label>
-    <div class="password-field"><input id="loginPassword" type="password" name="password" autocomplete="current-password" required><button type="button" class="show-password-button" data-password-toggle="loginPassword" aria-label="Show password" aria-pressed="false">Show</button></div>
-    <button>Log in</button>
-  </form>
-  <p class="muted">Use the account credentials provided by your system administrator.</p>
-  {% if not required_role %}<p><a href="{{ url_for('login', **{'for':'staff'}) }}">Staff login</a> · <a href="{{ url_for('login', **{'for':'admin'}) }}">Admin login</a></p>{% endif %}
-  <p><a href="{{ url_for('register') }}">Create customer account</a></p>
-</section>
+{% if not required_role %}
+  <div class="portal-page">
+    <p class="eyebrow">BUKUMA CACAO WORKSPACE</p>
+    <h1>Choose your sign-in page</h1>
+    <p class="muted">Customer shopping and staff workspaces have separate sign-in pages.</p>
+    <div class="portal-grid">
+      <section class="panel portal-card portal-customer">
+        <span class="portal-icon" aria-hidden="true">◉</span>
+        <p class="eyebrow">FOR CUSTOMERS</p>
+        <h2>Shop Bukuma Cacao</h2>
+        <p class="muted">Browse products, place orders, and track your purchases.</p>
+        <div class="portal-actions">
+          <a class="button" href="{{ url_for('login', **{'for':'customer'}) }}">Customer sign in</a>
+          <a class="button secondary" href="{{ url_for('register') }}">Create customer account</a>
+        </div>
+      </section>
+      <section class="panel portal-card portal-staff">
+        <span class="portal-icon" aria-hidden="true">▣</span>
+        <p class="eyebrow">FOR STAFF</p>
+        <h2>Store workspace</h2>
+        <p class="muted">Open the point of sale, process orders, and review sales reports.</p>
+        <div class="portal-actions"><a class="button" href="{{ url_for('login', **{'for':'staff'}) }}">Staff sign in</a></div>
+        <p class="portal-note">Staff accounts are created by an administrator.</p>
+      </section>
+      <section class="panel portal-card portal-admin">
+        <span class="portal-icon" aria-hidden="true">◆</span>
+        <p class="eyebrow">FOR ADMINISTRATORS</p>
+        <h2>Manage the system</h2>
+        <p class="muted">Manage products, suppliers, staff accounts, and store settings.</p>
+        <div class="portal-actions"><a class="button" href="{{ url_for('login', **{'for':'admin'}) }}">Admin sign in</a></div>
+        <p class="portal-note">Admin accounts are created by an existing administrator.</p>
+      </section>
+      <section class="panel portal-card portal-supplier">
+        <span class="portal-icon" aria-hidden="true">♧</span>
+        <p class="eyebrow">FOR SUPPLIERS</p>
+        <h2>Supplier portal</h2>
+        <p class="muted">Review supplier information and purchase activity.</p>
+        <div class="portal-actions"><a class="button" href="{{ url_for('login', **{'for':'supplier'}) }}">Supplier sign in</a></div>
+      </section>
+    </div>
+  </div>
+{% else %}
+  <section class="panel narrow login-panel">
+    <p class="eyebrow">{% if required_role == 'customer' %}CUSTOMER PORTAL{% elif required_role == 'staff' %}STAFF WORKSPACE{% elif required_role == 'supplier' %}SUPPLIER PORTAL{% else %}ADMIN WORKSPACE{% endif %}</p>
+    <h1>{{ required_role|title }} sign in</h1>
+    {% if required_role == 'staff' %}<p class="muted">Point of sale, order processing, and sales reports.</p>
+    {% elif required_role == 'admin' %}<p class="muted">Inventory, suppliers, staff accounts, and system management.</p>
+    {% elif required_role == 'supplier' %}<p class="muted">Review your supplier information and purchase activity.</p>
+    {% else %}<p class="muted">Sign in to place orders and review your purchases.</p>{% endif %}
+    <form method="post" action="{{ url_for('login', **({'for':required_role} if required_role else {})) }}">
+      <label>Username<input name="username" autocomplete="username" required></label>
+      <label for="loginPassword">Password</label>
+      <div class="password-field"><input id="loginPassword" type="password" name="password" autocomplete="current-password" required><button type="button" class="show-password-button" data-password-toggle="loginPassword" aria-label="Show password" aria-pressed="false">Show</button></div>
+      <button>Sign in</button>
+    </form>
+    {% if required_role == 'customer' %}
+      <p class="portal-switch">New to Bukuma? <a href="{{ url_for('register') }}">Create a customer account</a>.</p>
+    {% elif required_role == 'staff' %}
+      <p class="portal-note">Need access? Ask an administrator to create your staff account.</p>
+    {% elif required_role == 'admin' %}
+      <p class="portal-note">Admin accounts are managed by an existing administrator.</p>
+    {% elif required_role == 'supplier' %}
+      <p class="portal-note">Supplier accounts are managed by Bukuma Cacao administrators.</p>
+    {% endif %}
+    <p class="portal-switch"><a href="{{ url_for('login') }}">Back to all sign-in pages</a></p>
+  </section>
+{% endif %}
 {% endblock %}
