@@ -25,8 +25,9 @@
 <body>
 <div class="app-shell">
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">B</span><span><strong>Bukuma Cacao</strong><small>Business Management System · Python Edition</small></span></a>
+    <a class="brand" href="{{ url_for('index') }}"><span class="brand-mark">B</span><span><strong>Bukuma Cacao</strong><small>{% if site_mode == 'customer' %}Online Store{% else %}Staff &amp; Admin Workspace{% endif %}</small></span></a>
     <div class="topbar-right">
+      {% if site_mode == 'staff' and customer_site_url %}<a class="logout-link" href="{{ customer_site_url }}">Customer store</a>{% endif %}
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
       {% if current_user %}
         <span class="role-chip">{{ current_user.role|title }} account</span><span class="user">{{ current_user.full_name }}</span>
@@ -60,7 +61,7 @@
       {% block content %}{% endblock %}
     </main>
   </div>
-  <footer class="site-footer">Bukuma Cacao · Integrated Sales, Inventory, and Customer Ordering System · Python + Flask</footer>
+  <footer class="site-footer">Bukuma Cacao · {% if site_mode == 'customer' %}Online Store{% else %}Staff &amp; Admin Workspace{% endif %} · Python + Flask</footer>
 </div>
 {% block scripts %}{% endblock %}
 </body></html>

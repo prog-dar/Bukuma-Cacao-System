@@ -1,6 +1,14 @@
 # Deploy Bukuma Cacao on Vercel
 
-This Flask application runs as a Vercel Python Function and uses Supabase PostgreSQL for persistent data. Connect a **public** Vercel Blob store for product photos and the merchant QR image.
+This Flask application runs as a Vercel Python Function and uses Supabase PostgreSQL for persistent data. It supports two separate Vercel websites from this repository: a staff/admin workspace and a customer-only online store. Both websites use the same Supabase database and public Vercel Blob assets. Connect a **public** Vercel Blob store for product photos and the merchant QR image.
+
+## Separate the staff and customer websites
+
+Create two Vercel projects connected to this same Git repository and deployment branch. Set `BUKUMA_SITE_MODE=staff` in the existing staff/admin project. In the second project, set `BUKUMA_SITE_MODE=customer`; that deployment allows only the shop, customer sign-in/registration, cart, checkout, customer order history, and payment pages. Admin, staff, supplier, and inventory routes return 404 on the customer website. The staff website does not serve customer shop or registration routes.
+
+Give each project its own domain in Vercel **Settings → Domains**. Set `BUKUMA_CUSTOMER_SITE_URL` on the staff project to the customer website's full HTTPS domain to show a “Customer store” link and redirect any old customer sign-in links. Set the database URL, `BUKUMA_SECRET_KEY`, and Blob configuration separately in both projects, using the same database and Blob store values. Keep the two deployments on the same Git branch so their code stays in sync.
+
+The application defaults to `BUKUMA_SITE_MODE=staff`, so the existing Vercel project remains the team workspace when that variable is absent.
 
 ## Before deploying
 

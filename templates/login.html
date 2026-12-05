@@ -3,19 +3,9 @@
 {% if not required_role %}
   <div class="portal-page">
     <p class="eyebrow">BUKUMA CACAO WORKSPACE</p>
-    <h1>Choose your sign-in page</h1>
-    <p class="muted">Customer shopping and staff workspaces have separate sign-in pages.</p>
+    <h1>Staff and admin sign in</h1>
+    <p class="muted">This website is for the Bukuma Cacao team.</p>
     <div class="portal-grid">
-      <section class="panel portal-card portal-customer">
-        <span class="portal-icon" aria-hidden="true">◉</span>
-        <p class="eyebrow">FOR CUSTOMERS</p>
-        <h2>Shop Bukuma Cacao</h2>
-        <p class="muted">Browse products, place orders, and track your purchases.</p>
-        <div class="portal-actions">
-          <a class="button" href="{{ url_for('login', **{'for':'customer'}) }}">Customer sign in</a>
-          <a class="button secondary" href="{{ url_for('register') }}">Create customer account</a>
-        </div>
-      </section>
       <section class="panel portal-card portal-staff">
         <span class="portal-icon" aria-hidden="true">▣</span>
         <p class="eyebrow">FOR STAFF</p>
@@ -31,13 +21,6 @@
         <p class="muted">Manage products, suppliers, staff accounts, and store settings.</p>
         <div class="portal-actions"><a class="button" href="{{ url_for('login', **{'for':'admin'}) }}">Admin sign in</a></div>
         <p class="portal-note">Admin accounts are created by an existing administrator.</p>
-      </section>
-      <section class="panel portal-card portal-supplier">
-        <span class="portal-icon" aria-hidden="true">♧</span>
-        <p class="eyebrow">FOR SUPPLIERS</p>
-        <h2>Supplier portal</h2>
-        <p class="muted">Review supplier information and purchase activity.</p>
-        <div class="portal-actions"><a class="button" href="{{ url_for('login', **{'for':'supplier'}) }}">Supplier sign in</a></div>
       </section>
     </div>
   </div>
@@ -64,7 +47,8 @@
     {% elif required_role == 'supplier' %}
       <p class="portal-note">Supplier accounts are managed by Bukuma Cacao administrators.</p>
     {% endif %}
-    <p class="portal-switch"><a href="{{ url_for('login') }}">Back to all sign-in pages</a></p>
+    {% if site_mode == 'staff' %}<p class="portal-switch"><a href="{{ url_for('login') }}">Back to staff and admin sign in</a></p>
+    {% else %}<p class="portal-switch"><a href="{{ url_for('shop') }}">Continue browsing the store</a></p>{% endif %}
   </section>
 {% endif %}
 {% endblock %}

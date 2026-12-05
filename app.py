@@ -42,6 +42,20 @@ GCASH_SETTINGS_PATH = INSTANCE_DIR / 'gcash_settings.json'
 GCASH_QR_PATH = INSTANCE_DIR / 'gcash_payment_qr.png'
 
 app = Flask(__name__)
+SITE_MODE = os.getenv('BUKUMA_SITE_MODE', 'staff').strip().lower()
+if SITE_MODE not in {'staff', 'customer'}:
+    raise RuntimeError('BUKUMA_SITE_MODE must be either "staff" or "customer".')
+CUSTOMER_SITE_URL = os.getenv('BUKUMA_CUSTOMER_SITE_URL', '').strip().rstrip('/')
+CUSTOMER_ENDPOINTS = {
+    'shop', 'cart_add', 'cart', 'checkout', 'my_orders', 'gcash_pay_order',
+    'gcash_qr', 'register',
+}
+STAFF_ENDPOINTS = {
+    'user_accounts', 'home', 'inventory', 'inventory_save', 'create_pack_size',
+    'update_pack_pricing', 'update_pack_reference', 'adjust_stock', 'archive_item',
+    'suppliers', 'pos', 'orders', 'order_status', 'gcash_admin', 'reports',
+    'admin_sales.sales', 'admin_sales.remove',
+}
 # Stable, installation-specific cookie signing secret. This file must never be
 # included in update ZIPs or uploaded to a public server.
 _SECRET_FILE = INSTANCE_DIR / 'flask_session_secret.key'
@@ -397,6 +411,39 @@ def user_now():
 def load_user():
     g._user = None
     g._user_loaded = False
+    endpoint = request.endpoint
+    if endpoint in (None, 'static', 'health'):
+        return None
+
+    requested_role = request.args.get('for', '').strip().lower()
+    if SITE_MODE == 'customer':
+        if endpoint not in CUSTOMER_ENDPOINTS | {
+            'index', 'login', 'logout', 'receipt',
+        }:
+            abort(404)
+        if endpoint == 'login' and requested_role in {'admin', 'staff', 'supplier'}:
+            abort(404)
+    else:
+        if endpoint in CUSTOMER_ENDPOINTS:
+            if endpoint == 'login' and requested_role == 'customer' and CUSTOMER_SITE_URL:
+                return redirect(f'{CUSTOMER_SITE_URL}/login')
+            abort(404)
+        if endpoint == 'login' and requested_role == 'customer':
+            if CUSTOMER_SITE_URL:
+                return redirect(f'{CUSTOMER_SITE_URL}/login')
+            abort(404)
+        if endpoint not in STAFF_ENDPOINTS | {
+            'index', 'login', 'logout', 'receipt', 'gcash_qr',
+        }:
+            abort(404)
+
+    if session.get('uid') and endpoint not in {'login', 'logout'}:
+        user = user_now()
+        allowed_roles = {'customer'} if SITE_MODE == 'customer' else {'admin', 'staff'}
+        if user and user['role'] not in allowed_roles:
+            session.clear()
+            g._user = None
+            g._user_loaded = True
 
 
 @app.context_processor
@@ -406,6 +453,8 @@ def inject_globals():
         "money": money,
         "cart_count": sum(int(v) for v in session.get("cart", {}).values()),
         "gcash_info": gcash_settings(),
+        "site_mode": SITE_MODE,
+        "customer_site_url": CUSTOMER_SITE_URL,
     }
 
 
@@ -839,13 +888,16 @@ def index():
     user = user_now()
     if user:
         return redirect_by_role(user)
-    return redirect(url_for("shop"))
+    return redirect(url_for("shop" if SITE_MODE == 'customer' else "login"))
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
     required_role = request.args.get("for", "")
-    if required_role not in ("admin", "staff", "customer", "supplier"):
+    allowed_login_roles = ("customer",) if SITE_MODE == 'customer' else ("admin", "staff")
+    if SITE_MODE == 'customer':
+        required_role = 'customer'
+    elif required_role not in allowed_login_roles:
         required_role = ""
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -857,7 +909,9 @@ def login():
                 valid = check_password_hash(user["password_hash"], password)
             except (ValueError, TypeError):
                 valid = False
-        if valid and required_role and user["role"] != required_role:
+        if valid and user["role"] not in allowed_login_roles:
+            flash("This account type cannot sign in on this website.", "error")
+        elif valid and required_role and user["role"] != required_role:
             flash(f"This is the {required_role.title()} login. Please use the matching account.", "error")
         elif valid:
             saved_cart = session.get("cart")
@@ -1535,7 +1589,7 @@ def order_status():
 
 
 @app.route("/receipt/<int:order_id>")
-@role_required("staff", "customer", "admin")
+@role_required(*(("customer",) if SITE_MODE == 'customer' else ("staff", "admin")))
 def receipt(order_id):
     ensure_payment_columns()
     user = user_now()
@@ -1624,7 +1678,7 @@ def cart():
 
 
 @app.route("/checkout", methods=["POST"])
-@role_required("customer", "admin", "staff")
+@role_required("customer")
 def checkout():
     ensure_payment_columns()
     user = user_now()
