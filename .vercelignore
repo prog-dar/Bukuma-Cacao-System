@@ -1,0 +1,13 @@
+.git/
+.venv/
+__pycache__/
+instance/
+db_config.bat
+*.bat
+*.pyw
+*.log
+mysql_control_center_backup_*/
+_admin_sales_backups/
+_easy_start_previous/
+_report_date_backups/
+_sales_report_backups/

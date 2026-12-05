@@ -1,12 +1,16 @@
 """Connection and receipt regressions using Flask; no live MySQL required."""
 import os
+from io import BytesIO
 os.environ['BUKUMA_SECRET_KEY'] = 'test-only-not-for-installation'
 import unittest
 from decimal import Decimal
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 import app as module
 from bukuma_control_center.discovery import discover_project
+from PIL import Image
+from werkzeug.datastructures import FileStorage
 
 class Cursor:
     next_id = 100
@@ -66,5 +70,31 @@ class ConnectedTests(unittest.TestCase):
             response=self.client.get('/health')
         self.assertEqual(response.status_code,500)
         self.assertIn(b'MySQL',response.data)
+    def test_vercel_product_image_upload_persists_blob_url(self):
+        image_bytes = BytesIO()
+        Image.new('RGB', (2, 2), 'red').save(image_bytes, format='PNG')
+        image_bytes.seek(0)
+        upload = FileStorage(stream=image_bytes, filename='product.png')
+        blob = Mock()
+        blob.put_blob.return_value = SimpleNamespace(url='https://store.public.blob.vercel-storage.com/products/item-1.png')
+        with patch.object(module, 'IS_VERCEL', True), \
+             patch.object(module, 'vercel_blob', return_value=blob), \
+             patch.object(module, 'fetch_one', return_value={'image_url': None}), \
+             patch.object(module, 'execute') as save_url:
+            ok, message = module.save_product_image(upload, 1)
+        self.assertTrue(ok, message)
+        self.assertEqual(save_url.call_args.args[1], (blob.put_blob.return_value.url, 1))
+        self.assertEqual(blob.put_blob.call_args.kwargs['access'], 'public')
+    def test_vercel_product_images_use_saved_blob_url(self):
+        url = 'https://store.public.blob.vercel-storage.com/products/item-1.png'
+        with patch.object(module, 'IS_VERCEL', True):
+            self.assertEqual(module.product_image_url({'id': 1, 'image_url': url}), url)
+    def test_vercel_gcash_qr_redirects_to_blob(self):
+        url = 'https://store.public.blob.vercel-storage.com/gcash/payment-qr.png'
+        with patch.object(module, 'IS_VERCEL', True), \
+             patch.object(module, 'gcash_settings', return_value={'qr_url': url}):
+            response = self.client.get('/gcash/qr')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.location, url)
 
 if __name__ == '__main__': unittest.main()

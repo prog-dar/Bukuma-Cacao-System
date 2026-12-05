@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS items (
   reference_price DECIMAL(10,2) NULL,
   manual_pack_price DECIMAL(10,2) NULL,
   gram_price DECIMAL(12,4) NULL,
+  image_url TEXT NULL,
   category ENUM('raw','finished') NOT NULL,
   unit VARCHAR(20) NOT NULL DEFAULT 'g',
   price DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -42,6 +43,11 @@ CREATE TABLE IF NOT EXISTS items (
   active TINYINT(1) NOT NULL DEFAULT 1,
   CHECK (stock >= 0),
   INDEX idx_items_sku (sku)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS app_settings (
+  setting_key VARCHAR(64) PRIMARY KEY,
+  setting_value TEXT NOT NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS stock_movements (

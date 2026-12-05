@@ -5,6 +5,8 @@ from bukuma_config import configure
 configure()
 import json
 import hmac
+import io
+import mimetypes
 import secrets
 import re
 import shutil
@@ -14,6 +16,7 @@ from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from functools import wraps
 from pathlib import Path
+from urllib.parse import urlparse
 import logging
 from logging.handlers import RotatingFileHandler
 
@@ -28,10 +31,12 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
 BASE_DIR = Path(__file__).resolve().parent
-UPLOAD_DIR = BASE_DIR / "static" / "uploads"
+IS_VERCEL = os.getenv('VERCEL') == '1'
+RUNTIME_DIR = Path('/tmp/bukuma_connected') if IS_VERCEL else BASE_DIR
+UPLOAD_DIR = RUNTIME_DIR / "uploads" if IS_VERCEL else BASE_DIR / "static" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-# Payment QR and settings remain outside static assets and are not included in ZIP updates.
-INSTANCE_DIR = BASE_DIR / 'instance'
+# Local mode stores payment QR/settings outside static assets; Vercel stores them in MySQL and Blob.
+INSTANCE_DIR = RUNTIME_DIR / 'instance'
 INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
 GCASH_SETTINGS_PATH = INSTANCE_DIR / 'gcash_settings.json'
 GCASH_QR_PATH = INSTANCE_DIR / 'gcash_payment_qr.png'
@@ -41,6 +46,8 @@ app = Flask(__name__)
 # included in update ZIPs or uploaded to a public server.
 _SECRET_FILE = INSTANCE_DIR / 'flask_session_secret.key'
 _secret = os.getenv('BUKUMA_SECRET_KEY')
+if IS_VERCEL and not _secret:
+    raise RuntimeError('Set BUKUMA_SECRET_KEY in the Vercel project environment.')
 if not _secret:
     if _SECRET_FILE.is_file():
         _secret = _SECRET_FILE.read_text(encoding='utf-8').strip()
@@ -53,7 +60,7 @@ if not _secret:
             _secret = _SECRET_FILE.read_text(encoding='utf-8').strip()
 app.secret_key = _secret
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax')
-if os.getenv('BUKUMA_HTTPS_ONLY') == '1':
+if IS_VERCEL or os.getenv('BUKUMA_HTTPS_ONLY') == '1':
     app.config['SESSION_COOKIE_SECURE'] = True
 app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024
 app.config["UPLOAD_FOLDER"] = str(UPLOAD_DIR)
@@ -88,6 +95,19 @@ DB_CONFIG = {
     # REPEATABLE READ can otherwise reuse a stale snapshot for multi-item carts.
     "init_command": "SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED",
 }
+if IS_VERCEL:
+    missing_db_settings = [
+        key for key in ('DB_HOST', 'DB_NAME', 'DB_USER')
+        if not os.getenv(key)
+    ]
+    if missing_db_settings:
+        raise RuntimeError(
+            'Set DB_HOST, DB_NAME, and DB_USER in the Vercel project environment.'
+        )
+    if not (os.getenv('BLOB_STORE_ID') or os.getenv('BLOB_READ_WRITE_TOKEN')):
+        raise RuntimeError(
+            'Connect a Vercel Blob store or set BLOB_READ_WRITE_TOKEN in the Vercel project environment.'
+        )
 
 # Authentication uses the saved password hash only. Sample users imported from
 # setup.sql already have hashed passwords; never bypass them with a fallback.
@@ -97,12 +117,17 @@ def db_connect():
     return pymysql.connect(**DB_CONFIG)
 
 
+def vercel_blob():
+    from vercel.blob import sync as blob
+    return blob
+
+
 _SKU_COLUMN_READY = False
 _SKU_SCHEMA_LOCK = threading.Lock()
 
 
 def ensure_sku_column():
-    """Add SKU support safely to older Bukuma databases without dropping data."""
+    """Add SKU and image URL support without dropping existing product data."""
     global _SKU_COLUMN_READY
     if _SKU_COLUMN_READY:
         return
@@ -119,6 +144,13 @@ def ensure_sku_column():
                 )
                 if not cur.fetchone()["n"]:
                     cur.execute("ALTER TABLE items ADD COLUMN sku VARCHAR(50) NULL AFTER name")
+                cur.execute(
+                    "SELECT COUNT(*) n FROM INFORMATION_SCHEMA.COLUMNS "
+                    "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items' AND COLUMN_NAME='image_url'",
+                    (DB_CONFIG["database"],),
+                )
+                if not cur.fetchone()["n"]:
+                    cur.execute("ALTER TABLE items ADD COLUMN image_url TEXT NULL")
                 cur.execute(
                     "SELECT COUNT(*) n FROM INFORMATION_SCHEMA.STATISTICS "
                     "WHERE TABLE_SCHEMA=%s AND TABLE_NAME='items' AND INDEX_NAME='idx_items_sku'",
@@ -280,10 +312,30 @@ def price_from_grams(grams, price_per_gram):
 def family_image_for_variant(family, target_item_id):
     """Copy another pack's image as a convenient initial product photo."""
     existing = fetch_all(
-        "SELECT id FROM items WHERE product_family=%s AND id<>%s AND active=1 ORDER BY id LIMIT 10",
+        "SELECT id,image_url FROM items WHERE product_family=%s AND id<>%s AND active=1 ORDER BY id LIMIT 10",
         (family, target_item_id),
     )
     for row in existing:
+        if IS_VERCEL:
+            source_url = row.get('image_url') or product_image_url(row)
+            if not source_url:
+                continue
+            blob = vercel_blob()
+            source_path = urlparse(source_url).path
+            metadata = blob.head_blob(source_url)
+            content_type = metadata.content_type or mimetypes.guess_type(source_path)[0] or 'image/jpeg'
+            suffix = Path(source_path).suffix.lower()
+            if suffix not in {'.jpg', '.jpeg', '.png', '.webp'}:
+                suffix = mimetypes.guess_extension(content_type) or '.jpg'
+            copied = blob.copy_blob(
+                source_url,
+                f"products/item-{int(target_item_id)}{suffix}",
+                access='public',
+                content_type=content_type,
+                add_random_suffix=True,
+            )
+            execute("UPDATE items SET image_url=%s WHERE id=%s", (copied.url, target_item_id))
+            return True
         name = image_filename(row["id"])
         if name:
             src = BASE_DIR / 'static' / name
@@ -387,12 +439,77 @@ def role_required(*roles):
     return decorator
 
 
+_APP_SETTINGS_READY = False
+_APP_SETTINGS_LOCK = threading.Lock()
+
+
+def ensure_app_settings_table():
+    global _APP_SETTINGS_READY
+    if _APP_SETTINGS_READY:
+        return
+    with _APP_SETTINGS_LOCK:
+        if _APP_SETTINGS_READY:
+            return
+        conn = db_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "CREATE TABLE IF NOT EXISTS app_settings ("
+                    "setting_key VARCHAR(64) PRIMARY KEY,"
+                    "setting_value TEXT NOT NULL"
+                    ") ENGINE=InnoDB"
+                )
+            conn.commit()
+            _APP_SETTINGS_READY = True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def save_gcash_settings(settings):
+    ensure_app_settings_table()
+    conn = db_connect()
+    try:
+        with conn.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO app_settings(setting_key,setting_value) VALUES(%s,%s) "
+                "ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)",
+                [
+                    ('gcash_merchant_name', settings['merchant_name']),
+                    ('gcash_account_label', settings['account_label']),
+                    ('gcash_qr_url', settings['qr_url']),
+                ],
+            )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
 # --- Merchant-issued GCash QR configuration ---------------------------------
 # A payment QR cannot be created from an arbitrary phone number or order total.
 # Use an official QR image or the exact merchant-issued payment QR payload.
 # The QR is static: customers manually enter the total in GCash unless their
 # merchant's QR supports amount entry. This app has NO GCash payment gateway.
 def gcash_settings():
+    if IS_VERCEL:
+        ensure_app_settings_table()
+        rows = fetch_all(
+            "SELECT setting_key,setting_value FROM app_settings "
+            "WHERE setting_key IN ('gcash_merchant_name','gcash_account_label','gcash_qr_url')"
+        )
+        settings = {row['setting_key']: row['setting_value'] for row in rows}
+        qr_url = settings.get('gcash_qr_url', '')
+        return {
+            'merchant_name': settings.get('gcash_merchant_name', '')[:100],
+            'account_label': settings.get('gcash_account_label', '')[:50],
+            'configured': bool(qr_url),
+            'qr_url': qr_url,
+        }
     data = {'merchant_name': '', 'account_label': '', 'configured': GCASH_QR_PATH.is_file()}
     try:
         if GCASH_SETTINGS_PATH.is_file():
@@ -458,6 +575,11 @@ def valid_gcash_reference(value):
 
 @app.route('/gcash/qr')
 def gcash_qr():
+    if IS_VERCEL:
+        qr_url = gcash_settings()['qr_url']
+        if not qr_url:
+            abort(404)
+        return redirect(qr_url)
     if not GCASH_QR_PATH.is_file():
         abort(404)
     response = send_file(GCASH_QR_PATH, mimetype='image/png', max_age=0)
@@ -478,6 +600,7 @@ def gcash_admin():
         account_label = request.form.get('account_label', '').strip()
         payload = request.form.get('merchant_qr_payload', '').strip()
         upload = request.files.get('official_qr_image')
+        current_settings = gcash_settings() if IS_VERCEL else None
         if not merchant_name or len(merchant_name) > 100 or len(account_label) > 50:
             flash('Enter a valid merchant name (up to 100 characters) and optional account details.', 'error')
             return redirect(url_for('gcash_admin'))
@@ -506,18 +629,48 @@ def gcash_admin():
         elif payload:
             import qrcode
             qr_image = qrcode.make(payload, error_correction=qrcode.constants.ERROR_CORRECT_M)
-        elif not GCASH_QR_PATH.is_file():
+        elif not (current_settings['configured'] if IS_VERCEL else GCASH_QR_PATH.is_file()):
             flash('Upload your official GCash payment QR or paste its issued QR payload first.', 'error')
             return redirect(url_for('gcash_admin'))
-        if qr_image is not None:
+        if IS_VERCEL:
+            old_qr_url = current_settings['qr_url']
+            qr_url = old_qr_url
+            if qr_image is not None:
+                qr_buffer = io.BytesIO()
+                qr_image.save(qr_buffer, format='PNG', optimize=True)
+                blob = vercel_blob()
+                try:
+                    uploaded = blob.put_blob(
+                        f"gcash/payment-qr-{secrets.token_urlsafe(8)}.png",
+                        qr_buffer.getvalue(),
+                        access='public',
+                        content_type='image/png',
+                    )
+                except blob.BlobError:
+                    app.logger.exception('Could not upload the official GCash QR to Vercel Blob')
+                    flash('The QR image could not be saved to cloud storage. Please try again.', 'error')
+                    return redirect(url_for('gcash_admin'))
+                qr_url = uploaded.url
+            save_gcash_settings({
+                'merchant_name': merchant_name,
+                'account_label': account_label,
+                'qr_url': qr_url,
+            })
+            if old_qr_url and old_qr_url != qr_url:
+                try:
+                    blob.delete_blob(old_qr_url)
+                except blob.BlobError:
+                    app.logger.warning('GCash QR was updated, but its previous Blob could not be removed.')
+        elif qr_image is not None:
             tmp = INSTANCE_DIR / 'gcash_payment_qr.tmp.png'
             qr_image.save(tmp, format='PNG', optimize=True)
             os.replace(tmp, GCASH_QR_PATH)
-        tmp_cfg = INSTANCE_DIR / 'gcash_settings.tmp.json'
-        tmp_cfg.write_text(json.dumps({'merchant_name': merchant_name,
-                                      'account_label': account_label}, ensure_ascii=False),
-                           encoding='utf-8')
-        os.replace(tmp_cfg, GCASH_SETTINGS_PATH)
+        if not IS_VERCEL:
+            tmp_cfg = INSTANCE_DIR / 'gcash_settings.tmp.json'
+            tmp_cfg.write_text(json.dumps({'merchant_name': merchant_name,
+                                          'account_label': account_label}, ensure_ascii=False),
+                               encoding='utf-8')
+            os.replace(tmp_cfg, GCASH_SETTINGS_PATH)
         flash('Official GCash QR saved. POS and customer checkout can now display it.')
         return redirect(url_for('gcash_admin'))
     return render_template('gcash_settings.html', gcash=gcash_settings(), csrf_token=form_csrf_token())
@@ -596,6 +749,32 @@ def image_filename(item_id):
     return None
 
 
+def product_image_url(item):
+    if IS_VERCEL:
+        if item.get('image_url'):
+            return item['image_url']
+        image_path = next(
+            (BASE_DIR / 'static' / 'uploads' / f"item-{int(item['id'])}.{ext}"
+             for ext in ('jpg', 'png', 'webp')
+             if (BASE_DIR / 'static' / 'uploads' / f"item-{int(item['id'])}.{ext}").is_file()),
+            None,
+        )
+        if image_path is None:
+            return None
+        content_type = mimetypes.guess_type(image_path.name)[0] or 'image/jpeg'
+        uploaded = vercel_blob().put_blob(
+            f"products/legacy/item-{int(item['id'])}{image_path.suffix.lower()}",
+            image_path.read_bytes(),
+            access='public',
+            content_type=content_type,
+            allow_overwrite=True,
+        )
+        execute("UPDATE items SET image_url=%s WHERE id=%s", (uploaded.url, item['id']))
+        return uploaded.url
+    name = image_filename(item['id'])
+    return url_for('static', filename=name) if name else None
+
+
 def save_product_image(upload, item_id):
     if not upload or not upload.filename:
         return True, ""
@@ -626,6 +805,33 @@ def save_product_image(upload, item_id):
         options = {"optimize": True}
         if image.mode not in ("RGB", "RGBA", "L"):
             image = image.convert("RGBA")
+
+    if IS_VERCEL:
+        image_buffer = io.BytesIO()
+        image_format = {'jpg': 'JPEG', 'png': 'PNG', 'webp': 'WEBP'}[target_ext]
+        image.save(image_buffer, format=image_format, **options)
+        content_type = f"image/{'jpeg' if target_ext == 'jpg' else target_ext}"
+        old_image = fetch_one("SELECT image_url FROM items WHERE id=%s", (item_id,))
+        blob = vercel_blob()
+        try:
+            uploaded = blob.put_blob(
+                f"products/item-{int(item_id)}.{target_ext}",
+                image_buffer.getvalue(),
+                access='public',
+                content_type=content_type,
+                add_random_suffix=True,
+            )
+        except blob.BlobError:
+            app.logger.exception('Could not upload a product image to Vercel Blob')
+            return False, 'The product picture could not be saved to cloud storage.'
+        execute("UPDATE items SET image_url=%s WHERE id=%s", (uploaded.url, item_id))
+        old_url = old_image.get('image_url') if old_image else None
+        if old_url and old_url != uploaded.url:
+            try:
+                blob.delete_blob(old_url)
+            except blob.BlobError:
+                app.logger.warning('Product picture was updated, but its previous Blob could not be removed.')
+        return True, ""
 
     for old_ext in ("jpg", "png", "webp"):
         old_path = UPLOAD_DIR / f"item-{int(item_id)}.{old_ext}"
@@ -788,7 +994,7 @@ def inventory():
             'existing_grams': [v['pack_grams'] for v in variants],
         })
     return render_template("inventory.html", items=items, category=category,
-                           stats=stats, image_filename=image_filename,
+                           stats=stats, product_image_url=product_image_url,
                            families=families, pack_groups=pack_groups)
 
 
@@ -1226,7 +1432,7 @@ def pos():
         "WHERE status='completed' AND channel='pos' ORDER BY completed_at DESC,id DESC LIMIT 8"
     )
     return render_template(
-        "pos.html", items=products, image_filename=image_filename,
+        "pos.html", items=products, product_image_url=product_image_url,
         today_stats=today_stats, recent_sales=recent_sales,
         gcash=gcash_settings(),
     )
@@ -1317,10 +1523,11 @@ def receipt(order_id):
 
 @app.route("/shop")
 def shop():
+    ensure_sku_column()
     ensure_pack_columns()
     products = fetch_all(available_stock_query() +
                          "WHERE i.active=1 AND i.category='finished' ORDER BY i.name")
-    return render_template("shop.html", items=products, image_filename=image_filename)
+    return render_template("shop.html", items=products, product_image_url=product_image_url)
 
 
 def _positive_quantity(raw, name='quantity', maximum=1000000):

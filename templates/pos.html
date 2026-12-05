@@ -13,9 +13,9 @@
     <div class="pos-search-wrap"><span aria-hidden="true">⌕</span><input id="productSearch" type="search" placeholder="Search product or scan barcode / SKU…" autocomplete="off" autofocus><button type="button" class="button secondary small" id="clearSearch">Clear</button></div>
     {% if not items %}<div class="empty-products"><strong>No finished products available</strong><span>Add finished products in Inventory &amp; Products before making a sale.</span></div>
     {% else %}<div class="pos-product-grid" id="posProductGrid">
-      {% for item in items %}{% set img=image_filename(item.id) %}{% set can_sell=item.available_stock > 0 and item.price > 0 %}
+      {% for item in items %}{% set img=product_image_url(item) %}{% set can_sell=item.available_stock > 0 and item.price > 0 %}
       <article class="pos-product" data-name="{{ item.name|lower }}" data-sku="{{ (item.sku or '')|lower }}">
-        {% if img %}<img class="pos-product-photo" src="{{ url_for('static', filename=img) }}" alt="{{ item.name }}">{% else %}<div class="pos-product-top"><span class="product-symbol">B</span>{% endif %}
+        {% if img %}<img class="pos-product-photo" src="{{ img }}" alt="{{ item.name }}">{% else %}<div class="pos-product-top"><span class="product-symbol">B</span>{% endif %}
         <span class="stock-label {% if item.available_stock <= 0 %}out{% endif %}">{% if item.available_stock > 0 %}Available {{ item.available_stock }} {{ item.unit }}{% else %}Out of stock{% endif %}</span>{% if not img %}</div>{% endif %}
         <strong>{{ item.name }}</strong>
         <span class="pos-sku">SKU: {{ item.sku or 'Not assigned' }}</span>
