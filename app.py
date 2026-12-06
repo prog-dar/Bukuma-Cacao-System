@@ -1056,7 +1056,7 @@ def inventory():
         params = (category,)
     items = fetch_all(sql + " ORDER BY category DESC,name", params)
     stats = fetch_one(
-        "SELECT COUNT(*) products,COALESCE(SUM(stock<=reorder_level),0) low_stock,"
+        "SELECT COUNT(*) products,COUNT(*) FILTER (WHERE stock<=reorder_level) low_stock,"
         "COALESCE(SUM(stock*cost),0) stock_value FROM items WHERE active=1"
     )
     # All pack variants, regardless of the active category filter.
