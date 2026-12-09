@@ -22,7 +22,7 @@ def date_range(args, today):
 
 
 def render_sales_report(fetch_one, fetch_all, user_now):
-    today=fetch_one('SELECT CURDATE() AS report_today')['report_today']
+    today=fetch_one('SELECT CURRENT_DATE AS report_today')['report_today']
     if isinstance(today,datetime): today=today.date()
     if isinstance(today,str): today=date.fromisoformat(today)
     try:
