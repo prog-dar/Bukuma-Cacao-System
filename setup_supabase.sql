@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS suppliers (
   name VARCHAR(150) NOT NULL,
   contact VARCHAR(100),
   phone VARCHAR(30),
-  address VARCHAR(255)
+  address VARCHAR(255),
+  active SMALLINT NOT NULL DEFAULT 1 CHECK (active IN (0,1))
 );
 
 CREATE TABLE IF NOT EXISTS users (

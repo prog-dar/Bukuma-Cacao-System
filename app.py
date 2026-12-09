@@ -1360,10 +1360,79 @@ def archive_item():
     return redirect(url_for("inventory"))
 
 
+_SUPPLIER_ARCHIVE_READY = False
+_SUPPLIER_ARCHIVE_LOCK = threading.Lock()
+
+
+def ensure_supplier_archive_column():
+    """Add a reversible supplier status field to existing Supabase databases."""
+    global _SUPPLIER_ARCHIVE_READY
+    if _SUPPLIER_ARCHIVE_READY:
+        return
+    with _SUPPLIER_ARCHIVE_LOCK:
+        if _SUPPLIER_ARCHIVE_READY:
+            return
+        conn = db_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS "
+                    "active SMALLINT NOT NULL DEFAULT 1 CHECK (active IN (0,1))"
+                )
+            conn.commit()
+            _SUPPLIER_ARCHIVE_READY = True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def supplier_csrf_token():
+    if 'supplier_action_csrf' not in session:
+        session['supplier_action_csrf'] = secrets.token_urlsafe(32)
+    return session['supplier_action_csrf']
+
+
+def check_supplier_csrf():
+    expected = session.get('supplier_action_csrf', '')
+    actual = request.form.get('csrf_token', '')
+    if not expected or not hmac.compare_digest(expected, actual):
+        abort(400, 'Form expired. Refresh the supplier list and try again.')
+
+
 @app.route("/suppliers", methods=["GET", "POST"])
 @role_required("admin")
 def suppliers():
+    ensure_supplier_archive_column()
     if request.method == "POST":
+        action = request.form.get('action', 'save')
+        if action in {'archive', 'restore'}:
+            check_supplier_csrf()
+            try:
+                supplier_id = int(request.form.get('id', ''))
+            except (TypeError, ValueError):
+                abort(400, 'Invalid supplier id.')
+            existing = fetch_one(
+                "SELECT id,name,active FROM suppliers WHERE id=%s", (supplier_id,)
+            )
+            if not existing:
+                flash('Supplier record was not found. Refresh the list and try again.', 'error')
+            else:
+                active = action == 'restore'
+                if bool(existing['active']) == active:
+                    flash('Supplier is already ' + ('active.' if active else 'archived.'))
+                else:
+                    execute(
+                        "UPDATE suppliers SET active=%s WHERE id=%s",
+                        (int(active), supplier_id),
+                    )
+                    flash(
+                        f"Supplier {existing['name']} {'restored' if active else 'archived'}. "
+                        "Purchase history and linked accounts were preserved."
+                    )
+            return redirect(url_for('suppliers'))
+
         supplier_id = int(request.form.get("id") or 0)
         name = request.form.get("name", "").strip()
         contact = request.form.get("contact", "").strip()
@@ -1402,8 +1471,13 @@ def suppliers():
             )
             flash("Supplier added.")
         return redirect(url_for("suppliers"))
-    records = fetch_all("SELECT id,name,contact,phone,address FROM suppliers ORDER BY name")
-    return render_template("suppliers.html", suppliers=records)
+    records = fetch_all(
+        "SELECT id,name,contact,phone,address,active FROM suppliers "
+        "ORDER BY active DESC,name"
+    )
+    return render_template(
+        "suppliers.html", suppliers=records, supplier_csrf=supplier_csrf_token()
+    )
 
 
 @app.route("/pos", methods=["GET", "POST"])

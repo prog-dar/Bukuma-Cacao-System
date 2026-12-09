@@ -721,3 +721,5 @@ td img[src*="uploads/item-"],
         font-size: 14px;
     }
 }
+.supplier-actions{display:flex;align-items:flex-start;gap:.5rem;flex-wrap:wrap}
+.supplier-actions form{margin:0}

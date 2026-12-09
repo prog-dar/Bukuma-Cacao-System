@@ -17,3 +17,4 @@
 - Added an SVG site favicon and route for both staff and customer deployments.
 - Updated database failure messages to use PostgreSQL SQLSTATEs and Supabase guidance.
 - Added explicit SSL mode to the local database URL.
+- Added reversible supplier archive/restore actions with CSRF protection and an additive PostgreSQL migration; purchase history and supplier-linked accounts remain intact.

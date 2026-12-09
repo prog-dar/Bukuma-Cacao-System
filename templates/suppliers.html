@@ -1,9 +1,69 @@
-{% extends 'base.html' %}{% block title %}Suppliers{% endblock %}
+{% extends 'base.html' %}
+{% block title %}Suppliers{% endblock %}
 {% block content %}
-<h1>Suppliers &amp; purchases</h1><p class="muted">Add suppliers and update their contact information. Changes also update the linked supplier account's display name.</p>
-<section class="panel"><h2>Add supplier</h2><form class="formgrid" method="post"><label>Name<input name="name" required></label><label>Contact person<input name="contact"></label><label>Phone<input name="phone"></label><label>Address<input name="address"></label><button>Save supplier</button></form></section>
-<section class="panel"><h2>Supplier list</h2><div class="tablewrap"><table><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Address</th><th>Manage</th></tr></thead><tbody>
-{% for supplier in suppliers %}<tr><td><strong>{{ supplier.name }}</strong></td><td>{{ supplier.contact or '—' }}</td><td>{{ supplier.phone or '—' }}</td><td>{{ supplier.address or '—' }}</td><td><details class="supplier-edit"><summary class="button secondary small">Edit supplier</summary><form class="supplier-edit-form" method="post"><input type="hidden" name="id" value="{{ supplier.id }}"><label>Name<input name="name" value="{{ supplier.name }}" required></label><label>Contact person<input name="contact" value="{{ supplier.contact or '' }}"></label><label>Phone<input name="phone" value="{{ supplier.phone or '' }}"></label><label>Address<input name="address" value="{{ supplier.address or '' }}"></label><button class="small">Save changes</button></form></details></td></tr>
-{% else %}<tr><td colspan="5" class="muted">No suppliers found.</td></tr>{% endfor %}
-</tbody></table></div></section>
+<h1>Suppliers &amp; purchases</h1>
+<p class="muted">Add suppliers, update their contact information, or archive suppliers you no longer use. Archiving preserves purchase history and linked accounts; you can restore a supplier later.</p>
+
+<section class="panel">
+  <h2>Add supplier</h2>
+  <form class="formgrid" method="post">
+    <label>Name<input name="name" required></label>
+    <label>Contact person<input name="contact"></label>
+    <label>Phone<input name="phone"></label>
+    <label>Address<input name="address"></label>
+    <button>Save supplier</button>
+  </form>
+</section>
+
+<section class="panel">
+  <h2>Supplier list</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Address</th><th>Status</th><th>Manage</th></tr></thead>
+      <tbody>
+      {% for supplier in suppliers %}
+        <tr>
+          <td><strong>{{ supplier.name }}</strong></td>
+          <td>{{ supplier.contact or '—' }}</td>
+          <td>{{ supplier.phone or '—' }}</td>
+          <td>{{ supplier.address or '—' }}</td>
+          <td>{% if supplier.active %}<span class="role-chip">Active</span>{% else %}<span class="role-chip">Archived</span>{% endif %}</td>
+          <td>
+            <div class="supplier-actions">
+              {% if supplier.active %}
+                <details class="supplier-edit">
+                  <summary class="button secondary small">Edit supplier</summary>
+                  <form class="supplier-edit-form" method="post">
+                    <input type="hidden" name="id" value="{{ supplier.id }}">
+                    <label>Name<input name="name" value="{{ supplier.name }}" required></label>
+                    <label>Contact person<input name="contact" value="{{ supplier.contact or '' }}"></label>
+                    <label>Phone<input name="phone" value="{{ supplier.phone or '' }}"></label>
+                    <label>Address<input name="address" value="{{ supplier.address or '' }}"></label>
+                    <button class="small">Save changes</button>
+                  </form>
+                </details>
+                <form method="post">
+                  <input type="hidden" name="action" value="archive">
+                  <input type="hidden" name="id" value="{{ supplier.id }}">
+                  <input type="hidden" name="csrf_token" value="{{ supplier_csrf }}">
+                  <button class="button secondary small" aria-label="Archive {{ supplier.name }}">Archive</button>
+                </form>
+              {% else %}
+                <form method="post">
+                  <input type="hidden" name="action" value="restore">
+                  <input type="hidden" name="id" value="{{ supplier.id }}">
+                  <input type="hidden" name="csrf_token" value="{{ supplier_csrf }}">
+                  <button class="button secondary small" aria-label="Restore {{ supplier.name }}">Restore</button>
+                </form>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+      {% else %}
+        <tr><td colspan="6" class="muted">No suppliers found.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

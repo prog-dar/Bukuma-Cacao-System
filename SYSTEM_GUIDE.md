@@ -17,7 +17,7 @@ The customer store and staff workspace are separate Vercel projects using the sa
 | --- | --- | --- |
 | `users` | Admin, staff, customer, and supplier identities | `supplier_id` points to `suppliers` |
 | `items` | Product/SKU catalog and stock | Referenced by order, purchase, and stock movement lines |
-| `suppliers` | Supplier contact details | Referenced by `users` and `purchases` |
+| `suppliers` | Supplier contact details and active/archive status | Referenced by `users` and `purchases`; archiving preserves linked history |
 | `orders` | POS and online transactions, status and payment details | `customer_id` points to `users` |
 | `order_items` | Product, quantity, and saved sale price per order | Links `orders` and `items` |
 | `stock_movements` | Stock change history with reason and actor | Links `items` and optionally `users` |
