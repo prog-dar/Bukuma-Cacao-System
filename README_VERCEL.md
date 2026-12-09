@@ -21,7 +21,7 @@ The application defaults to `BUKUMA_SITE_MODE=staff`, so the existing Vercel pro
 
 The app automatically enables secure session cookies on Vercel. On first inventory/shop use, it adds the `items.image_url` column to older databases; it creates the `app_settings` table for persistent GCash merchant settings. The database user therefore needs permission to add a column and create a table, or an administrator can apply those changes first.
 
-Existing product photos in `static/uploads/` are copied to Blob when first displayed and their Blob URLs are saved in MySQL. New product photos and GCash QR images are saved directly to Blob. GCash merchant labels are stored in MySQL.
+Existing product photos in `static/uploads/` are copied to Blob when first displayed and their Blob URLs are saved in Supabase PostgreSQL. New product photos and GCash QR images are saved directly to Blob. GCash merchant labels and the QR image URL are stored in PostgreSQL.
 
 The merchant QR and its labels from the local `instance/` folder are intentionally not deployed; configure the official QR again in **Admin → GCash Payment QR** after deployment.
 
@@ -30,4 +30,4 @@ The merchant QR and its labels from the local `instance/` folder are intentional
 - `instance/` and `db_config.bat` are excluded from Vercel deployments. They contain machine-local settings and may contain secrets; if any credentials in them were committed to a repository that others can access, rotate those credentials.
 - `setup.sql` is the legacy MySQL setup and contains convenience/sample account data. Use `setup_supabase.sql` for the PostgreSQL schema. For an existing business database, migrate a backup after reviewing the mapping; do not import sample users over live data.
 - Vercel deployment does not make the local XAMPP/MySQL server reachable. The configured database must be hosted remotely.
-- Vercel CLI deployment was not run from this workspace; deploy through the connected Vercel project after setting the database and Blob configuration above.
+- Local development instructions are in [README_INSTALL.md](README_INSTALL.md); the page and table map is in [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).

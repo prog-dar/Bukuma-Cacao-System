@@ -15,10 +15,8 @@ if errorlevel 1 goto failed
 if errorlevel 1 goto failed
 ".venv\Scripts\python.exe" -m pip install --disable-pip-version-check -r requirements.txt
 if errorlevel 1 goto failed
-".venv\Scripts\python.exe" -c "import tkinter" >nul 2>nul
-if errorlevel 1 goto failed
 exit /b 0
 :failed
-echo ERROR: Install Python 3.10+ with pip, venv and Tcl/Tk. Check the error above.
+echo ERROR: Install Python 3.10+ with pip and venv. Check the error above.
 pause
 exit /b 1

@@ -1,25 +1,23 @@
-# Bukuma Cacao — Connected package
+# Bukuma Cacao — start here
 
-## Update your existing project (recommended)
-1. Stop the old Python server with Ctrl+C. Back up your project folder and export your database from phpMyAdmin.
-2. Extract this ZIP to a temporary folder. Copy its contents into your existing project, replacing matching code files. Keep your existing instance/, static/uploads/, .venv/ and other assets.
-3. Preserve your old custom settings: enter the same host, port, username and password in db_config.bat before launching. All Python tools and the desktop center now read it.
-4. Run INSTALL_REQUIREMENTS.bat once (internet required). Python 3.10+ with Tcl/Tk is required.
-5. Start MySQL in XAMPP. Run RUN_BUKUMA_COLUMN_REPAIR.bat to check/add missing fields. Use the repair tool for an existing database; do not import setup.sql over business data.
-6. Double-click START_CONTROL_CENTER.bat. The project is selected automatically. Click Start All, then Open Website. Use only one launcher at a time.
-7. Alternatively, start_bukuma_python.bat launches the website in a console. The default address is http://127.0.0.1:5000/.
-8. Run RUN_BUKUMA_DIAGNOSIS.bat if a page fails. Read bukuma_diagnosis.txt or instance/bukuma_server_errors.log.
+This project is a Flask app with two deployment modes. It uses **Supabase PostgreSQL** for application data and **Vercel Blob** for uploaded product photos and the GCash QR image.
 
-## Fresh installation only
-Import setup.sql in phpMyAdmin for a new, empty bukuma_cacao database, then follow steps 3–7. Existing account passwords are preserved by updates; this package does not reset or bypass passwords.
+## Choose how to use it
 
-## Connected components
-- Tkinter desktop center → shared configuration → MySQL and Flask lifecycle/status.
-- Flask → restored Jinja templates and CSS/JS → inventory, POS, shop, orders, receipts and reports.
-- Diagnosis and additive schema repair → same db_config.bat settings.
-- Cash and GCash only. Admin configures their official GCash merchant QR under GCash Payment QR. GCash references still require manual verification; no payment-provider API is connected.
+- **Production:** use the two Vercel sites described in [README_VERCEL.md](README_VERCEL.md): staff/admin workspace and customer store.
+- **Local Windows app:** follow [README_INSTALL.md](README_INSTALL.md). The local app reads a PostgreSQL connection from `.env`; it does not start XAMPP or MySQL.
+- **System map and data guide:** see [SYSTEM_GUIDE.md](SYSTEM_GUIDE.md).
 
-## Fixes
-Restored missing control-center module, all page templates and base CSS; normalized filenames; corrected the desktop project path; unified connection settings for direct Python and BAT launches; added connection timeouts; included SKU in additive repair; updated fresh-install schema with pack/GCash fields; fixed repeated-sale receipt session persistence and bounded receipt history; delayed browser opening until login responds.
+## Important files
 
-No live Windows/XAMPP connection has been made from this environment. Local verification is documented in VALIDATION.md. Existing product photos and merchant QR data must remain in your installation.
+- `app.py` — Flask routes, sign-in, inventory, orders, reports, checkout, and role checks.
+- `setup_supabase.sql` — PostgreSQL tables, indexes, and views. Run this in Supabase SQL Editor for a new/empty schema.
+- `requirements.txt` — Python packages used by the app.
+- `vercel.json` — Vercel function settings.
+- `.env.example` — local environment variable names and safe placeholders. Keep real credentials in ignored `.env` or the hosting provider's environment settings.
+
+## Do not use the legacy MySQL tools with the active app
+
+`setup.sql`, `db_config.bat`, `diagnose_bukuma.py`, and `repair_bukuma_columns.py` are retained for older MySQL/XAMPP installations. They do not configure or repair the current Supabase-backed application. Do not run `setup.sql` against Supabase.
+
+For current schema errors, check Vercel Function logs or the local `instance/bukuma_server_errors.log`, then compare the Supabase schema with `setup_supabase.sql`.

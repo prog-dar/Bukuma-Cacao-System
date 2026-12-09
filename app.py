@@ -35,7 +35,7 @@ IS_VERCEL = os.getenv('VERCEL') == '1'
 RUNTIME_DIR = Path('/tmp/bukuma_connected') if IS_VERCEL else BASE_DIR
 UPLOAD_DIR = RUNTIME_DIR / "uploads" if IS_VERCEL else BASE_DIR / "static" / "uploads"
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-# Local mode stores payment QR/settings outside static assets; Vercel stores them in MySQL and Blob.
+# Local mode stores payment QR/settings on disk; Vercel uses Supabase and Blob.
 INSTANCE_DIR = RUNTIME_DIR / 'instance'
 INSTANCE_DIR.mkdir(parents=True, exist_ok=True)
 GCASH_SETTINGS_PATH = INSTANCE_DIR / 'gcash_settings.json'
@@ -418,7 +418,7 @@ def load_user():
     requested_role = request.args.get('for', '').strip().lower()
     if SITE_MODE == 'customer':
         if endpoint not in CUSTOMER_ENDPOINTS | {
-            'index', 'login', 'logout', 'receipt',
+            'index', 'login', 'logout', 'receipt', 'favicon',
         }:
             abort(404)
         if endpoint == 'login' and requested_role in {'admin', 'staff', 'supplier'}:
@@ -433,7 +433,7 @@ def load_user():
                 return redirect(f'{CUSTOMER_SITE_URL}/login')
             abort(404)
         if endpoint not in STAFF_ENDPOINTS | {
-            'index', 'login', 'logout', 'receipt', 'gcash_qr',
+            'index', 'login', 'logout', 'receipt', 'gcash_qr', 'favicon',
         }:
             abort(404)
 
@@ -1783,7 +1783,7 @@ def reports():
 def _safe_error_page(title, message):
     """Render critical errors without Jinja or database-backed context processors.
 
-    If MySQL is down, trying to render error.html re-enters inject_globals()
+    If the database is down, trying to render error.html re-enters inject_globals()
     and may crash again. A self-contained response guarantees useful feedback.
     """
     from html import escape
@@ -1797,7 +1797,7 @@ def _safe_error_page(title, message):
             "box-shadow:0 10px 30px #46291710}h1{margin-top:0;font-size:26px}"
             "p{color:#6e5142}small{display:block;color:#84685a}a{color:#925b30}"
             "</style></head><body><main class=\"card\"><h1>" + title + "</h1><p>" + message + "</p>"
-            "<small>For details, run RUN_BUKUMA_DIAGNOSIS.bat or check "
+            "<small>For details, check the Vercel Function logs, or locally check "
             "instance/bukuma_server_errors.log and the Python command window.</small>"
             "<p><a href=\"/login\">Go to login</a></p></main></body></html>",
             500, {'Content-Type':'text/html; charset=utf-8'})
@@ -1806,20 +1806,29 @@ def _safe_error_page(title, message):
 @app.errorhandler(psycopg.Error)
 def database_error(error):
     app.logger.exception('Bukuma database exception: %s', error)
-    code = error.args[0] if getattr(error, 'args', None) else None
-    if code in (2002, 2003, 2006, 2013):
-        message = 'Cannot connect to MySQL. Start MySQL in XAMPP and check the configured host and port.'
-    elif code == 1049:
-        message = 'The configured bukuma_cacao database was not found. Check your database name; do not overwrite an existing database.'
-    elif code == 1146:
-        message = 'A required MySQL table is missing. Check the diagnostic log before changing the database.'
-    elif code == 1054:
-        message = 'A database column is missing. The non-destructive migration may not have completed.'
-    elif code in (1044, 1045, 1142):
-        message = 'The Supabase database account lacks access or schema permissions. Check connection and table permissions.'
+    code = getattr(error, 'sqlstate', None)
+    if code == '28P01':
+        message = 'PostgreSQL rejected the database password. Update the database credentials in the environment settings.'
+    elif isinstance(error, psycopg.OperationalError) or (code and code.startswith('08')):
+        message = 'Cannot connect to PostgreSQL. Check SUPABASE_DB_URL and confirm the Supabase project is available.'
+    elif code == '3D000':
+        message = 'The configured PostgreSQL database was not found. Check the database name in the connection URL.'
+    elif code == '42P01':
+        message = 'A required PostgreSQL table is missing. Apply setup_supabase.sql in the Supabase SQL Editor.'
+    elif code == '42703':
+        message = 'A required PostgreSQL column is missing. Review the schema and apply the documented migration.'
+    elif code == '42501':
+        message = 'The Supabase database account lacks permission for this operation. Check its schema and table permissions.'
     else:
         message = 'A database query failed. Check the private error log for the exact database error.'
     return _safe_error_page('Database connection or schema error', message)
+
+
+@app.route('/favicon.ico')
+def favicon():
+    return send_from_directory(
+        BASE_DIR / 'static', 'favicon.svg', mimetype='image/svg+xml', max_age=86400
+    )
 
 
 @app.errorhandler(500)

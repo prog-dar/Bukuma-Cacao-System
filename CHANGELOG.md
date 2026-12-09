@@ -9,3 +9,11 @@
 - Repaired launcher and database-tool settings mismatch through db_config.bat.
 - Included non-destructive database check and column repair script.
 - Retained gram-based price-per-pack management, GCash QR and show/hide password templates.
+
+# System audit — December 2026
+
+- Replaced stale MySQL setup instructions with the active Supabase/PostgreSQL local workflow and system/data guide.
+- Made the Windows launcher install requirements when its existing environment is missing app packages; removed the unrelated Tkinter prerequisite from web setup.
+- Added an SVG site favicon and route for both staff and customer deployments.
+- Updated database failure messages to use PostgreSQL SQLSTATEs and Supabase guidance.
+- Added explicit SSL mode to the local database URL.
