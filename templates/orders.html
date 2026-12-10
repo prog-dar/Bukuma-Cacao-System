@@ -16,7 +16,7 @@
 .bk-orders-panel-title h2{font-size:17px;margin:0;font-weight:800}
 .bk-orders-count{font-size:12px;color:#806e60}
 .bk-orders-scroll{overflow-x:auto;border:1px solid #e8ddd3;border-radius:13px}
-.bk-orders-table{width:100%;min-width:1020px;border-collapse:collapse;font-size:13px}
+.bk-orders-table{width:100%;min-width:1300px;border-collapse:collapse;font-size:13px}
 .bk-orders-table th{background:#f5efe9;color:#74533c;text-align:left;padding:17px 14px;font-size:11px;letter-spacing:.65px;text-transform:uppercase;font-weight:850;white-space:nowrap}
 .bk-orders-table td{padding:18px 14px;border-top:1px solid #f0e7e0;vertical-align:middle}
 .bk-orders-table tbody tr:hover{background:#fcf9f6}
@@ -47,7 +47,7 @@
 </style>
 <div class="bk-orders">
   <header class="bk-orders-head">
-    <div><h1>Order Management</h1><p>Review customer purchases, verify payments and update order progress.</p></div>
+    <div><h1>Order Management</h1><p>Review orders, confirm location-based J&amp;T fees, save waybill numbers, verify payments and update progress.</p></div>
     <span class="bk-orders-tag">Bukuma Cacao · Orders</span>
   </header>
   {% set selected_status = request.args.get('status', 'all') %}
@@ -61,7 +61,7 @@
     <div class="bk-orders-panel-title"><h2>Order records</h2><span class="bk-orders-count">{{ orders|length }} shown</span></div>
     <div class="bk-orders-scroll">
       <table class="bk-orders-table">
-        <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Total</th><th>Status</th><th>GCash reference</th><th>Update</th><th>Receipt</th></tr></thead>
+        <thead><tr><th>Order</th><th>Customer</th><th>Channel</th><th>Total</th><th>J&amp;T delivery</th><th>Status</th><th>GCash reference</th><th>Update</th><th>Receipt</th></tr></thead>
         <tbody>
         {% for order in orders %}
           <tr>
@@ -69,13 +69,24 @@
             <td class="bk-order-customer">{{ order.customer_name or 'Walk-in' }}</td>
             <td><span class="bk-order-channel {% if order.channel == 'online' %}is-online{% elif order.channel == 'pos' %}is-pos{% endif %}">{{ order.channel }}</span></td>
             <td class="bk-order-total">{{ money(order.total) }}</td>
+            <td>{% if order.channel == 'online' and order.delivery_address %}
+              <div class="bk-order-customer">{{ order.delivery_phone or 'No phone' }}</div><small>{{ order.delivery_address or 'No delivery address' }}</small>
+              <form method="post" action="{{ url_for('order_shipping') }}" class="bk-order-status-form" style="margin-top:10px;max-width:240px">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="id" value="{{ order.id }}">
+                <label>J&amp;T fee (₱)<input type="number" name="shipping_fee" min="0" max="999999999.99" step="0.01" value="{{ order.shipping_fee or 0 }}" {% if order.payment_status == 'paid' or order.gcash_reference or order.tracking_number %}readonly{% endif %} required></label>
+                <label>Tracking number<input name="tracking_number" maxlength="80" value="{{ order.tracking_number or '' }}" placeholder="Add after J&amp;T shipment"></label>
+                <button type="submit">Save delivery</button>
+              </form>
+              {% if order.tracking_number %}<a target="_blank" rel="noopener" href="https://www.jtexpress.ph/track-and-trace?waybillNo={{ order.tracking_number|urlencode }}">Track on J&amp;T ↗</a>{% endif %}
+              {% if not order.shipping_fee_confirmed %}<small>Fee not confirmed yet</small>{% endif %}
+            {% elif order.channel == 'online' %}<small>Older order has no saved delivery address.</small>{% else %}—{% endif %}</td>
             <td><span class="bk-order-status is-{{ order.status }}">{{ order.status|title }}</span>
             {% if order.payment_method == 'gcash' %}<span class="bk-order-payment">GCash · {{ order.payment_status }}</span>{% endif %}</td>
             <td>{% if order.payment_method == 'gcash' %}<code class="bk-order-reference">{{ order.gcash_reference or 'Not submitted' }}</code>{% else %}—{% endif %}</td>
             <td>
               {% if order.status not in ['completed','cancelled'] %}
               <form method="post" action="{{ url_for('order_status') }}" class="order-status-form bk-order-status-form">
-                <input type="hidden" name="id" value="{{ order.id }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="id" value="{{ order.id }}">
                 <select name="status" class="order-status-select" aria-label="Change order {{ order.id }} status">
                   <option value="ready">Ready</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option>
                 </select>
@@ -89,7 +100,7 @@
             <td><a class="bk-order-receipt" href="{{ url_for('receipt', order_id=order.id) }}">View receipt</a></td>
           </tr>
         {% else %}
-          <tr><td colspan="8" class="bk-orders-empty">No orders found for this filter.</td></tr>
+          <tr><td colspan="9" class="bk-orders-empty">No orders found for this filter.</td></tr>
         {% endfor %}
         </tbody>
       </table>

@@ -53,7 +53,7 @@ CUSTOMER_ENDPOINTS = {
 STAFF_ENDPOINTS = {
     'user_accounts', 'home', 'inventory', 'inventory_save', 'create_pack_size',
     'update_pack_pricing', 'update_pack_reference', 'adjust_stock', 'archive_item',
-    'suppliers', 'pos', 'orders', 'order_status', 'gcash_admin', 'reports',
+    'suppliers', 'pos', 'orders', 'order_status', 'order_shipping', 'gcash_admin', 'reports',
     'admin_sales.sales', 'admin_sales.remove',
 }
 # Stable, installation-specific cookie signing secret. This file must never be
@@ -598,6 +598,35 @@ def ensure_payment_columns():
             conn.close()
 
 
+_DELIVERY_COLUMNS_READY = False
+_DELIVERY_COLUMNS_LOCK = threading.Lock()
+
+
+def ensure_delivery_columns():
+    """Add delivery details to existing order tables without losing records."""
+    global _DELIVERY_COLUMNS_READY
+    if _DELIVERY_COLUMNS_READY:
+        return
+    with _DELIVERY_COLUMNS_LOCK:
+        if _DELIVERY_COLUMNS_READY:
+            return
+        conn = db_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_phone VARCHAR(40)")
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_address VARCHAR(500)")
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee NUMERIC(12,2) NOT NULL DEFAULT 0")
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS shipping_fee_confirmed SMALLINT NOT NULL DEFAULT 1")
+                cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(80)")
+            conn.commit()
+            _DELIVERY_COLUMNS_READY = True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
 def valid_gcash_reference(value):
     value = value.strip()
     if not value:
@@ -714,11 +743,15 @@ def gcash_admin():
 @role_required('customer')
 def gcash_pay_order(order_id):
     ensure_payment_columns()
+    ensure_delivery_columns()
     user = user_now()
     order = fetch_one('SELECT * FROM orders WHERE id=%s AND customer_id=%s',
                       (order_id, user['id']))
     if not order or order['payment_method'] != 'gcash':
         abort(404)
+    if order.get('channel') == 'online' and not order.get('shipping_fee_confirmed'):
+        flash('The shop will confirm the J&T delivery fee before GCash payment is available.', 'error')
+        return redirect(url_for('my_orders'))
     if request.method == 'POST':
         check_payment_csrf()
         if order['status'] in ('cancelled', 'completed'):
@@ -1599,6 +1632,7 @@ def pos():
 @role_required("staff")
 def orders():
     ensure_payment_columns()
+    ensure_delivery_columns()
     status = request.args.get("status", "")
     statuses = {"pending", "ready", "completed", "cancelled"}
     sql = "SELECT * FROM orders"
@@ -1607,13 +1641,71 @@ def orders():
         sql += " WHERE status=%s"
         params = (status,)
     records = fetch_all(sql + " ORDER BY id DESC LIMIT 200", params)
-    return render_template("orders.html", orders=records, status=status)
+    return render_template("orders.html", orders=records, status=status,
+                           csrf_token=form_csrf_token())
+
+
+@app.route("/orders/shipping", methods=["POST"])
+@role_required("staff")
+def order_shipping():
+    ensure_delivery_columns()
+    check_payment_csrf()
+    try:
+        order_id = _positive_quantity(request.form.get('id', ''), 'order ID', 2147483647)
+        raw_fee = request.form.get('shipping_fee', '').strip()
+        if not raw_fee:
+            raise ValueError('Enter the J&T delivery fee for this address.')
+        try:
+            fee = Decimal(raw_fee)
+        except (InvalidOperation, ValueError):
+            raise ValueError('Enter a numeric J&T delivery fee.') from None
+        if not fee.is_finite() or fee < 0 or fee > Decimal('999999999.99') or fee != fee.quantize(Decimal('0.01')):
+            raise ValueError('Enter a valid J&T delivery fee of 0 or more.')
+        tracking = request.form.get('tracking_number', '').strip()
+        if len(tracking) > 80 or (tracking and not re.fullmatch(r'[A-Za-z0-9 -]+', tracking)):
+            raise ValueError('Enter a valid J&T tracking number (up to 80 letters, numbers, spaces or dashes).')
+    except ValueError as exc:
+        flash(str(exc), 'error')
+        return redirect(url_for('orders'))
+
+    conn = db_connect()
+    try:
+        with conn.cursor() as cur:
+            cur.execute('SELECT * FROM orders WHERE id=%s FOR UPDATE', (order_id,))
+            order = cur.fetchone()
+            if not order or order['channel'] != 'online' or not order.get('delivery_address'):
+                raise ValueError('This order has no saved delivery address for a J&T quote.')
+            old_fee = Decimal(str(order.get('shipping_fee') or 0))
+            changed_fee = fee != old_fee
+            if changed_fee and (order.get('payment_status') == 'paid' or order.get('gcash_reference') or order.get('tracking_number')):
+                raise ValueError('The delivery fee cannot be changed after GCash payment or shipment tracking has started.')
+            if order['status'] in ('completed', 'cancelled') and (changed_fee or tracking != (order.get('tracking_number') or '')):
+                raise ValueError('Shipping details for completed or cancelled orders are locked.')
+            cur.execute(
+                'UPDATE orders SET shipping_fee=%s,shipping_fee_confirmed=1,tracking_number=%s, '
+                'total=(SELECT COALESCE(SUM(qty*price),0) FROM order_items WHERE order_id=%s)+%s '
+                'WHERE id=%s',
+                (fee, tracking or None, order_id, fee, order_id),
+            )
+        conn.commit()
+        flash(f'J&T details saved for order #{order_id}. The customer total includes the delivery fee.')
+    except ValueError as exc:
+        conn.rollback()
+        flash(str(exc), 'error')
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return redirect(url_for('orders'))
 
 
 @app.route("/orders/status", methods=["POST"])
 @role_required("staff")
 def order_status():
     ensure_payment_columns()
+    ensure_delivery_columns()
+    check_payment_csrf()
     try:
         order_id = _positive_quantity(request.form.get('id', ''), 'order ID', 2147483647)
     except ValueError as exc:
@@ -1630,6 +1722,10 @@ def order_status():
             order = cur.fetchone()
             if not order or order["status"] in ("completed", "cancelled"):
                 raise ValueError("This order can no longer be changed.")
+            if order['channel'] == 'online' and new_status in ('ready', 'completed') and not order.get('shipping_fee_confirmed'):
+                raise ValueError('Confirm the J&T delivery fee before preparing or completing this order.')
+            if order['channel'] == 'online' and new_status == 'completed' and order.get('delivery_address') and not order.get('tracking_number'):
+                raise ValueError('Save the J&T tracking number before completing this delivery order.')
             if new_status == "completed":
                 if order['payment_method'] == 'gcash' and request.form.get('gcash_verified') != 'yes':
                     raise ValueError('Verify that the GCash payment was received before completing this order.')
@@ -1666,6 +1762,7 @@ def order_status():
 @role_required(*(("customer",) if SITE_MODE == 'customer' else ("staff", "admin")))
 def receipt(order_id):
     ensure_payment_columns()
+    ensure_delivery_columns()
     user = user_now()
     order = fetch_one("SELECT * FROM orders WHERE id=%s", (order_id,))
     if not order or (user["role"] == "customer" and order["customer_id"] != user["id"]):
@@ -1755,12 +1852,21 @@ def cart():
 @role_required("customer")
 def checkout():
     ensure_payment_columns()
+    ensure_delivery_columns()
     user = user_now()
     cart_data = session.get('cart', {})
     if not cart_data:
         flash('Your cart is empty.', 'error')
         return redirect(url_for('shop'))
-    channel = 'walk-in' if request.form.get('channel') == 'walk-in' else 'online'
+    channel = 'online'
+    delivery_phone = request.form.get('delivery_phone', '').strip()
+    delivery_address = request.form.get('delivery_address', '').strip()
+    if not delivery_phone or len(delivery_phone) > 40:
+        flash('Enter a delivery phone number (up to 40 characters).', 'error')
+        return redirect(url_for('cart'))
+    if not delivery_address or len(delivery_address) > 500:
+        flash('Enter a complete delivery address (up to 500 characters).', 'error')
+        return redirect(url_for('cart'))
     payment = request.form.get('payment_method', 'cash').lower().strip()
     if payment not in ('cash', 'gcash'):
         flash('Choose Cash or GCash.', 'error')
@@ -1797,10 +1903,11 @@ def checkout():
                 lines.append((item, qty))
                 total += Decimal(str(item['price'])) * qty
             cur.execute(
-                'INSERT INTO orders(customer_id,customer_name,channel,status,payment_method,total,note,created_at) '
-                "VALUES(%s,%s,%s,'pending',%s,%s,%s,NOW()) RETURNING id",
+                'INSERT INTO orders(customer_id,customer_name,channel,status,payment_method,total,note,created_at,'
+                'delivery_phone,delivery_address,shipping_fee,shipping_fee_confirmed) '
+                "VALUES(%s,%s,%s,'pending',%s,%s,%s,NOW(),%s,%s,0,0) RETURNING id",
                 (user['id'], user['full_name'], channel, payment, total,
-                 request.form.get('note', '')[:300]),
+                 request.form.get('note', '')[:300], delivery_phone, delivery_address),
             )
             order_id = cur.fetchone()['id']
             for item, qty in lines:
@@ -1817,10 +1924,8 @@ def checkout():
     finally:
         conn.close()
     session.pop('cart', None)
-    flash(f'Order #{order_id} placed!')
+    flash(f'Order #{order_id} placed! The shop will confirm the J&T fee for your address.')
     if user['role'] == 'customer':
-        if payment == 'gcash':
-            return redirect(url_for('gcash_pay_order', order_id=order_id))
         return redirect(url_for('my_orders'))
     return redirect(url_for('receipt', order_id=order_id))
 
@@ -1829,8 +1934,10 @@ def checkout():
 @role_required("customer")
 def my_orders():
     ensure_payment_columns()
+    ensure_delivery_columns()
     records = fetch_all(
-        "SELECT id,created_at,total,status,payment_method,payment_status,gcash_reference FROM orders WHERE customer_id=%s ORDER BY id DESC",
+        "SELECT id,created_at,total,status,payment_method,payment_status,gcash_reference,delivery_phone,delivery_address,"
+        "shipping_fee,shipping_fee_confirmed,tracking_number FROM orders WHERE customer_id=%s ORDER BY id DESC",
         (session["uid"],),
     )
     return render_template("my_orders.html", orders=records)

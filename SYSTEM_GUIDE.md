@@ -18,7 +18,7 @@ The customer store and staff workspace are separate Vercel projects using the sa
 | `users` | Admin, staff, customer, and supplier identities | `supplier_id` points to `suppliers` |
 | `items` | Product/SKU catalog and stock | Referenced by order, purchase, and stock movement lines |
 | `suppliers` | Supplier contact details and active/archive status | Referenced by `users` and `purchases`; archiving preserves linked history |
-| `orders` | POS and online transactions, status and payment details | `customer_id` points to `users` |
+| `orders` | POS and online transactions, delivery address, per-order J&T fee, tracking number, status and payment details | `customer_id` points to `users` |
 | `order_items` | Product, quantity, and saved sale price per order | Links `orders` and `items` |
 | `stock_movements` | Stock change history with reason and actor | Links `items` and optionally `users` |
 | `purchases` / `purchase_items` | Supplier purchase records and line items | Links suppliers, items, and purchase lines |
@@ -49,6 +49,8 @@ Never commit `.env`, session-secret files, database URLs, access tokens, or priv
 - POS and online orders store line prices at sale time so later catalog price changes do not rewrite past sales.
 - Pending/ready online orders reserve available stock. Staff completion changes physical stock; cancellation releases reservations.
 - GCash is a QR display and manual verification workflow, not a payment gateway. Staff must verify receipt in the merchant account before marking an order paid/completed.
+- Customer orders collect a delivery phone and address. Staff quote the destination-based J&T fee in Order Management; the fee is added to the order total. GCash payment stays unavailable until the fee is confirmed. Cash orders are cash on delivery.
+- Staff arrange the parcel with J&T outside Bukuma, then save the waybill/tracking number. Customers can open J&T's official Track & Trace page from My Orders. J&T booking and rate calculation are not automated.
 - Reports summarize completed sales. PostgreSQL date expressions are used by the report queries.
 
 ## Operational files

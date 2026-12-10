@@ -73,6 +73,11 @@ CREATE TABLE IF NOT EXISTS orders (
   payment_method VARCHAR(20) NOT NULL DEFAULT 'cash',
   payment_status VARCHAR(20) NOT NULL DEFAULT 'unpaid' CHECK (payment_status IN ('unpaid','paid')),
   total NUMERIC(12,2) NOT NULL DEFAULT 0,
+  delivery_phone VARCHAR(40),
+  delivery_address VARCHAR(500),
+  shipping_fee NUMERIC(12,2) NOT NULL DEFAULT 0,
+  shipping_fee_confirmed SMALLINT NOT NULL DEFAULT 1 CHECK (shipping_fee_confirmed IN (0,1)),
+  tracking_number VARCHAR(80),
   note VARCHAR(300),
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at TIMESTAMPTZ NULL

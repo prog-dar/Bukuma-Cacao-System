@@ -1,2 +1,21 @@
 {% extends 'base.html' %}{% block title %}My orders{% endblock %}
-{% block content %}<h1>My orders</h1><section class="panel"><div class="tablewrap"><table><thead><tr><th>Order</th><th>Date</th><th>Total</th><th>Status</th><th>Payment</th></tr></thead><tbody>{% for order in orders %}<tr><td><a href="{{ url_for('receipt', order_id=order.id) }}">#{{ order.id }}</a></td><td>{{ order.created_at }}</td><td>{{ money(order.total) }}</td><td>{{ order.status }}</td><td>{% if order.payment_method == 'gcash' %}{% if order.payment_status == 'paid' %}Paid{% elif order.status in ['pending','ready'] %}<a class="button secondary small" href="{{ url_for('gcash_pay_order', order_id=order.id) }}">View QR / submit reference</a>{% else %}{{ order.payment_status }}{% endif %}{% else %}Cash{% endif %}</td></tr>{% else %}<tr><td colspan="5" class="muted">No orders found.</td></tr>{% endfor %}</tbody></table></div></section>{% endblock %}
+{% block content %}
+<h1>My orders</h1>
+<p class="muted">Follow your J&amp;T delivery, review the shipping fee, and check payment status.</p>
+<section class="panel"><div class="tablewrap"><table>
+<thead><tr><th>Order</th><th>Date</th><th>Delivery</th><th>Items + shipping</th><th>Status</th><th>Payment</th></tr></thead>
+<tbody>
+{% for order in orders %}
+<tr>
+  <td><a href="{{ url_for('receipt', order_id=order.id) }}">#{{ order.id }}</a></td>
+  <td>{{ order.created_at }}</td>
+  <td>{{ order.delivery_address or 'Address not available' }}<br><small>{{ order.delivery_phone or '' }}</small>
+    {% if order.tracking_number %}<br><strong>J&amp;T tracking:</strong> {{ order.tracking_number }}<br><a class="button secondary small" target="_blank" rel="noopener" href="https://www.jtexpress.ph/track-and-trace?waybillNo={{ order.tracking_number|urlencode }}">Track with J&amp;T</a>{% else %}<br><small>Tracking number will appear after the parcel is shipped.</small>{% endif %}
+  </td>
+  <td>{% if order.shipping_fee_confirmed %}{{ money(order.total) }}<br><small>J&amp;T fee: {{ money(order.shipping_fee) }}</small>{% else %}{{ money(order.total) }} + J&amp;T fee<br><small>Fee is being checked for your location.</small>{% endif %}</td>
+  <td>{{ order.status|title }}</td>
+  <td>{% if order.payment_method == 'gcash' %}{% if order.payment_status == 'paid' %}Paid{% elif order.shipping_fee_confirmed and order.status in ['pending','ready'] %}<a class="button secondary small" href="{{ url_for('gcash_pay_order', order_id=order.id) }}">Pay / submit reference</a>{% elif not order.shipping_fee_confirmed %}Waiting for shipping fee{% else %}{{ order.payment_status|title }}{% endif %}{% else %}{% if order.payment_status == 'paid' %}Cash collected{% else %}Cash on delivery{% endif %}{% endif %}</td>
+</tr>
+{% else %}<tr><td colspan="6" class="muted">No orders found.</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% endblock %}
