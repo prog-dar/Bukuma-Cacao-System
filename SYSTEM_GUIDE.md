@@ -36,12 +36,18 @@ Configure these values in Vercel project settings or local `.env`:
 | --- | --- |
 | `SUPABASE_DB_URL` | Supabase PostgreSQL connection URI (preferred; use TLS and a pooler URI suitable for serverless connections) |
 | `BUKUMA_SECRET_KEY` | Long random Flask session-signing secret; set independently for each environment and keep private |
+| `BUKUMA_SMTP_HOST`, `BUKUMA_SMTP_PORT`, `BUKUMA_SMTP_USERNAME`, `BUKUMA_SMTP_PASSWORD`, `BUKUMA_SMTP_FROM` | SMTP account used to deliver one-time password reset links; configure these in both Vercel projects (port 587 with STARTTLS, or set `BUKUMA_SMTP_USE_SSL=1` for implicit TLS) |
+| `BUKUMA_PUBLIC_URL` | Optional canonical URL for that deployment, used as the base for reset links |
 | `BUKUMA_SITE_MODE` | `staff` or `customer`; defaults to `staff` |
 | `BUKUMA_CUSTOMER_SITE_URL` | Optional customer-site HTTPS URL shown/used by the staff deployment |
 | `BLOB_STORE_ID` or `BLOB_READ_WRITE_TOKEN` | Vercel Blob configuration for uploaded product and payment images |
 | `FLASK_HOST` / `FLASK_PORT` | Optional local development bind address and port |
 
 Never commit `.env`, session-secret files, database URLs, access tokens, or private payment images. Use the least-privileged database role practical for each environment.
+
+### Password recovery
+
+Sign-in pages include a **Forgot password?** link. Customer accounts provide a recovery email during registration. Admins provide one when creating staff/admin accounts; existing users can add or update theirs from **My account** after signing in. The application adds the `users.email` column and `password_reset_tokens` table automatically on existing Supabase databases. Reset tokens are stored hashed, expire after 30 minutes, and can only be used once. Configure the SMTP variables above in both the staff and customer Vercel projects before relying on email delivery; without them the app still shows the same privacy-preserving confirmation but cannot send the email.
 
 ## Business workflows
 

@@ -32,6 +32,7 @@
       <button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode" title="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
       {% if current_user %}
         <span class="role-chip">{{ current_user.role|title }} account</span><span class="user">{{ current_user.full_name }}</span>
+        <a class="logout-link" href="{{ url_for('account_profile') }}">My account</a>
         <a class="logout-link" href="{{ url_for('logout') }}">Sign out</a>
       {% else %}<a class="logout-link" href="{{ url_for('login') }}">Sign in</a>{% endif %}
     </div>

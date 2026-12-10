@@ -1,0 +1,16 @@
+{% extends 'base.html' %}{% block title %}My account{% endblock %}
+{% block content %}
+<section class="panel narrow login-panel">
+  <p class="eyebrow">ACCOUNT SETTINGS</p>
+  <h1>My account</h1>
+  <p class="muted">Keep a recovery email on file so you can reset your password if needed.</p>
+  <form method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>Recovery email<input name="email" type="email" autocomplete="email" maxlength="254" value="{{ current_user.email or '' }}" required></label>
+    <label for="currentPassword">Current password</label>
+    <div class="password-field"><input id="currentPassword" type="password" name="current_password" autocomplete="current-password" required><button type="button" class="show-password-button" data-password-toggle="currentPassword" aria-label="Show password" aria-pressed="false">Show</button></div>
+    <button>Save recovery email</button>
+  </form>
+  <p class="portal-switch"><a href="{{ url_for('index') }}">Return to Bukuma</a></p>
+</section>
+{% endblock %}

@@ -38,6 +38,7 @@
       <div class="password-field"><input id="loginPassword" type="password" name="password" autocomplete="current-password" required><button type="button" class="show-password-button" data-password-toggle="loginPassword" aria-label="Show password" aria-pressed="false">Show</button></div>
       <button>Sign in</button>
     </form>
+    <p class="portal-switch"><a href="{{ url_for('forgot_password') }}{% if required_role %}?for={{ required_role }}{% endif %}">Forgot password?</a></p>
     {% if required_role == 'customer' %}
       <p class="portal-switch">New to Bukuma? <a href="{{ url_for('register') }}">Create a customer account</a>.</p>
     {% elif required_role == 'staff' %}

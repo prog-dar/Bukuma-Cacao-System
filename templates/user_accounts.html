@@ -11,6 +11,7 @@
   <form method="post" class="account-create-form">
     <label>Full name<input name="full_name" maxlength="150" autocomplete="name" required></label>
     <label>Username<input name="username" maxlength="50" autocomplete="username" required></label>
+    <label>Recovery email<input name="email" type="email" maxlength="254" autocomplete="email" required></label>
     <label>Account type<select name="role" required><option value="staff">Staff</option><option value="admin">Admin</option></select></label>
     <label>Password (12 characters minimum)<input type="password" name="password" minlength="12" autocomplete="new-password" required></label>
     <label>Confirm password<input type="password" name="confirm_password" minlength="12" autocomplete="new-password" required></label>
@@ -20,9 +21,9 @@
 
 <section class="panel">
   <div class="section-heading"><div><h2>Admin and staff accounts</h2><p class="muted">Customer and supplier accounts are not shown here.</p></div><span class="pill">{{ accounts|length }} accounts</span></div>
-  <div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th><th>Role</th></tr></thead><tbody>
-    {% for account in accounts %}<tr><td><strong>{{ account.full_name }}</strong></td><td>{{ account.username }}</td><td><span class="pill">{{ account.role|title }}</span></td></tr>
-    {% else %}<tr><td colspan="3" class="muted">No admin or staff accounts found.</td></tr>{% endfor %}
+  <div class="tablewrap"><table><thead><tr><th>Name</th><th>Username</th><th>Recovery email</th><th>Role</th></tr></thead><tbody>
+    {% for account in accounts %}<tr><td><strong>{{ account.full_name }}</strong></td><td>{{ account.username }}</td><td>{{ account.email or 'Not set' }}</td><td><span class="pill">{{ account.role|title }}</span></td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No admin or staff accounts found.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endblock %}

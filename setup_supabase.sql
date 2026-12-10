@@ -17,8 +17,22 @@ CREATE TABLE IF NOT EXISTS users (
   full_name VARCHAR(150) NOT NULL,
   role VARCHAR(20) NOT NULL CHECK (role IN ('admin','staff','supplier','customer')),
   supplier_id BIGINT NULL REFERENCES suppliers(id),
+  email VARCHAR(254) NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Runtime migration also adds this column for existing deployments.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254);
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+  token_hash CHAR(64) PRIMARY KEY,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ NULL
+);
+CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_user_created
+  ON password_reset_tokens(user_id, created_at DESC);
 
 CREATE TABLE IF NOT EXISTS items (
   id BIGSERIAL PRIMARY KEY,

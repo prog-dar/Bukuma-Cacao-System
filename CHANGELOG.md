@@ -19,3 +19,4 @@
 - Added explicit SSL mode to the local database URL.
 - Added reversible supplier archive/restore actions with CSRF protection and an additive PostgreSQL migration; purchase history and supplier-linked accounts remain intact.
 - Changed customer checkout to collect delivery phone/address, use cash on delivery or GCash, add a staff-quoted location-based J&T fee, and show customers a J&T tracking link after staff records the waybill. Existing Supabase databases receive an additive order-column migration.
+- Added email-based forgot-password and reset-password flows with one-time, expiring tokens, SMTP delivery, recovery-email profile settings, and additive Supabase schema migration.

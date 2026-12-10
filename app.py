@@ -9,14 +9,18 @@ import io
 import mimetypes
 import secrets
 import re
+import hashlib
+import smtplib
+import ssl
 import shutil
 import calendar
 import threading
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from email.message import EmailMessage
 from functools import wraps
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlencode
 import logging
 from logging.handlers import RotatingFileHandler
 
@@ -48,13 +52,13 @@ if SITE_MODE not in {'staff', 'customer'}:
 CUSTOMER_SITE_URL = os.getenv('BUKUMA_CUSTOMER_SITE_URL', '').strip().rstrip('/')
 CUSTOMER_ENDPOINTS = {
     'shop', 'cart_add', 'cart', 'checkout', 'my_orders', 'gcash_pay_order',
-    'gcash_qr', 'register',
+    'gcash_qr', 'register', 'account_profile',
 }
 STAFF_ENDPOINTS = {
     'user_accounts', 'home', 'inventory', 'inventory_save', 'create_pack_size',
     'update_pack_pricing', 'update_pack_reference', 'adjust_stock', 'archive_item',
     'suppliers', 'pos', 'orders', 'order_status', 'order_shipping', 'gcash_admin', 'reports',
-    'admin_sales.sales', 'admin_sales.remove',
+    'admin_sales.sales', 'admin_sales.remove', 'account_profile',
 }
 # Stable, installation-specific cookie signing secret. This file must never be
 # included in update ZIPs or uploaded to a public server.
@@ -402,6 +406,7 @@ def user_now():
     if not session.get("uid"):
         return None
     if not getattr(g, "_user_loaded", False):
+        ensure_auth_recovery_schema()
         g._user = fetch_one("SELECT * FROM users WHERE id=%s", (session["uid"],))
         g._user_loaded = True
     return g._user
@@ -418,7 +423,7 @@ def load_user():
     requested_role = request.args.get('for', '').strip().lower()
     if SITE_MODE == 'customer':
         if endpoint not in CUSTOMER_ENDPOINTS | {
-            'index', 'login', 'logout', 'receipt', 'favicon',
+            'index', 'login', 'logout', 'receipt', 'favicon', 'forgot_password', 'reset_password',
         }:
             abort(404)
         if endpoint == 'login' and requested_role in {'admin', 'staff', 'supplier'}:
@@ -433,7 +438,7 @@ def load_user():
                 return redirect(f'{CUSTOMER_SITE_URL}/login')
             abort(404)
         if endpoint not in STAFF_ENDPOINTS | {
-            'index', 'login', 'logout', 'receipt', 'gcash_qr', 'favicon',
+            'index', 'login', 'logout', 'receipt', 'gcash_qr', 'favicon', 'forgot_password', 'reset_password',
         }:
             abort(404)
 
@@ -476,6 +481,84 @@ def role_required(*roles):
 
 _APP_SETTINGS_READY = False
 _APP_SETTINGS_LOCK = threading.Lock()
+
+_AUTH_RECOVERY_READY = False
+_AUTH_RECOVERY_LOCK = threading.Lock()
+
+
+def ensure_auth_recovery_schema():
+    """Add email-based recovery support to existing Supabase installations."""
+    global _AUTH_RECOVERY_READY
+    if _AUTH_RECOVERY_READY:
+        return
+    with _AUTH_RECOVERY_LOCK:
+        if _AUTH_RECOVERY_READY:
+            return
+        conn = db_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email VARCHAR(254)")
+                cur.execute(
+                    "CREATE TABLE IF NOT EXISTS password_reset_tokens ("
+                    "token_hash CHAR(64) PRIMARY KEY,"
+                    "user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,"
+                    "created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,"
+                    "expires_at TIMESTAMPTZ NOT NULL,"
+                    "used_at TIMESTAMPTZ NULL)"
+                )
+                cur.execute(
+                    "CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_user_created "
+                    "ON password_reset_tokens(user_id, created_at DESC)"
+                )
+            conn.commit()
+            _AUTH_RECOVERY_READY = True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def valid_email(value):
+    value = (value or '').strip()
+    return len(value) <= 254 and re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value) is not None
+
+
+def send_password_reset_email(email, reset_url):
+    host = os.getenv('BUKUMA_SMTP_HOST', '').strip()
+    username = os.getenv('BUKUMA_SMTP_USERNAME', '').strip()
+    password = os.getenv('BUKUMA_SMTP_PASSWORD', '')
+    sender = os.getenv('BUKUMA_SMTP_FROM', '').strip()
+    if not all((host, username, password, sender)):
+        app.logger.warning('Password reset requested but SMTP settings are incomplete.')
+        return False
+    try:
+        port = int(os.getenv('BUKUMA_SMTP_PORT', '587'))
+        use_ssl = os.getenv('BUKUMA_SMTP_USE_SSL', '').strip().lower() in {'1', 'true', 'yes'}
+        message = EmailMessage()
+        message['Subject'] = 'Reset your Bukuma Cacao password'
+        message['From'] = sender
+        message['To'] = email
+        message.set_content(
+            'We received a request to reset your Bukuma Cacao password. '
+            'Use this one-time link within 30 minutes:\n\n'
+            f'{reset_url}\n\nIf you did not request this, you can ignore this email.'
+        )
+        if use_ssl:
+            with smtplib.SMTP_SSL(host, port, timeout=15, context=ssl.create_default_context()) as server:
+                server.login(username, password)
+                server.send_message(message)
+        else:
+            with smtplib.SMTP(host, port, timeout=15) as server:
+                server.ehlo()
+                server.starttls(context=ssl.create_default_context())
+                server.ehlo()
+                server.login(username, password)
+                server.send_message(message)
+        return True
+    except Exception:
+        app.logger.exception('Could not send password reset email.')
+        return False
 
 
 def ensure_app_settings_table():
@@ -926,6 +1009,7 @@ def index():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    ensure_auth_recovery_schema()
     required_role = request.args.get("for", "")
     allowed_login_roles = ("customer",) if SITE_MODE == 'customer' else ("admin", "staff")
     if SITE_MODE == 'customer':
@@ -966,20 +1050,144 @@ def logout():
     return redirect(url_for("login"))
 
 
+@app.route('/forgot-password', methods=['GET', 'POST'])
+def forgot_password():
+    ensure_auth_recovery_schema()
+    message = "If an account matches that email, a password reset link will be sent shortly."
+    if request.method == 'POST':
+        check_payment_csrf()
+        email = request.form.get('email', '').strip().lower()
+        if valid_email(email):
+            role_filter = "role='customer'" if SITE_MODE == 'customer' else "role IN ('admin','staff')"
+            user = fetch_one(
+                f"SELECT id,email FROM users WHERE lower(email)=lower(%s) AND {role_filter} LIMIT 1",
+                (email,),
+            )
+            if user:
+                recent = fetch_one(
+                    "SELECT COUNT(*) AS n FROM password_reset_tokens "
+                    "WHERE user_id=%s AND created_at > CURRENT_TIMESTAMP - INTERVAL '1 hour'",
+                    (user['id'],),
+                )
+                if int(recent['n'] or 0) < 3:
+                    raw_token = secrets.token_urlsafe(32)
+                    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+                    conn = db_connect()
+                    try:
+                        with conn.cursor() as cur:
+                            cur.execute(
+                                "UPDATE password_reset_tokens SET used_at=CURRENT_TIMESTAMP "
+                                "WHERE user_id=%s AND used_at IS NULL", (user['id'],)
+                            )
+                            cur.execute(
+                                "INSERT INTO password_reset_tokens(token_hash,user_id,expires_at) "
+                                "VALUES(%s,%s,CURRENT_TIMESTAMP + INTERVAL '30 minutes')",
+                                (token_hash, user['id']),
+                            )
+                        conn.commit()
+                    except Exception:
+                        conn.rollback()
+                        raise
+                    finally:
+                        conn.close()
+                    public_url = os.getenv('BUKUMA_PUBLIC_URL', '').strip().rstrip('/')
+                    reset_url = (public_url + url_for('reset_password') if public_url else url_for('reset_password', _external=True))
+                    reset_url += '?' + urlencode({'token': raw_token})
+                    send_password_reset_email(email, reset_url)
+        flash(message, 'ok')
+        return redirect(url_for('forgot_password'))
+    return render_template('forgot_password.html', csrf_token=form_csrf_token())
+
+
+@app.route('/reset-password', methods=['GET', 'POST'])
+def reset_password():
+    ensure_auth_recovery_schema()
+    raw_token = request.values.get('token', '').strip()
+    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest() if raw_token else ''
+    token_row = fetch_one(
+        "SELECT user_id FROM password_reset_tokens "
+        "WHERE token_hash=%s AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP",
+        (token_hash,),
+    ) if token_hash else None
+    if not token_row:
+        return render_template('reset_password.html', valid_token=False, csrf_token=form_csrf_token()), 400
+    if request.method == 'POST':
+        check_payment_csrf()
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
+        if len(password) < 12:
+            flash('Use a password with at least 12 characters.', 'error')
+        elif password != confirm_password:
+            flash('The passwords do not match.', 'error')
+        else:
+            conn = db_connect()
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT user_id FROM password_reset_tokens WHERE token_hash=%s "
+                        "AND used_at IS NULL AND expires_at > CURRENT_TIMESTAMP FOR UPDATE",
+                        (token_hash,),
+                    )
+                    current_token = cur.fetchone()
+                    if not current_token:
+                        conn.rollback()
+                        return render_template('reset_password.html', valid_token=False, csrf_token=form_csrf_token()), 400
+                    cur.execute(
+                        "UPDATE users SET password_hash=%s WHERE id=%s",
+                        (generate_password_hash(password, method='scrypt'), current_token['user_id']),
+                    )
+                    cur.execute(
+                        "UPDATE password_reset_tokens SET used_at=CURRENT_TIMESTAMP "
+                        "WHERE user_id=%s AND used_at IS NULL", (current_token['user_id'],)
+                    )
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                conn.close()
+            flash('Your password was changed. You can now sign in.', 'ok')
+            return redirect(url_for('login'))
+    return render_template('reset_password.html', valid_token=True, csrf_token=form_csrf_token(), token=raw_token)
+
+
+@app.route('/account', methods=['GET', 'POST'])
+@role_required()
+def account_profile():
+    ensure_auth_recovery_schema()
+    user = user_now()
+    if request.method == 'POST':
+        check_payment_csrf()
+        email = request.form.get('email', '').strip().lower()
+        current_password = request.form.get('current_password', '')
+        if not valid_email(email):
+            flash('Enter a valid email address for password recovery.', 'error')
+        elif not check_password_hash(user['password_hash'], current_password):
+            flash('Your current password did not match.', 'error')
+        else:
+            execute('UPDATE users SET email=%s WHERE id=%s', (email, user['id']))
+            g._user = fetch_one('SELECT * FROM users WHERE id=%s', (user['id'],))
+            flash('Recovery email saved.', 'ok')
+            return redirect(url_for('account_profile'))
+    return render_template('account.html', csrf_token=form_csrf_token())
+
+
 @app.route("/register", methods=["GET", "POST"])
 def register():
+    ensure_auth_recovery_schema()
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
         username = request.form.get("username", "").strip()
+        email = request.form.get('email', '').strip().lower()
         password = request.form.get("password", "")
-        if not full_name or not username or len(password) < 6:
-            flash("Enter your name and username; password must be at least 6 characters.", "error")
+        if not full_name or not username or not valid_email(email) or len(password) < 6:
+            flash("Enter your name, username, valid email, and a password of at least 6 characters.", "error")
         elif fetch_one("SELECT id FROM users WHERE username=%s", (username,)):
             flash("That username is already taken.", "error")
         else:
             execute(
-                "INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,'customer')",
-                (username, generate_password_hash(password, method="scrypt"), full_name),
+                "INSERT INTO users(username,password_hash,full_name,role,email) VALUES(%s,%s,%s,'customer',%s)",
+                (username, generate_password_hash(password, method="scrypt"), full_name, email),
             )
             flash("Account created. Please log in.")
             return redirect(url_for("login"))
@@ -989,15 +1197,17 @@ def register():
 @app.route("/admin/user-accounts", methods=["GET", "POST"])
 @role_required("admin")
 def user_accounts():
+    ensure_auth_recovery_schema()
     if request.method == "POST":
         full_name = request.form.get("full_name", "").strip()
         username = request.form.get("username", "").strip()
         role = request.form.get("role", "").strip()
+        email = request.form.get('email', '').strip().lower()
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
 
-        if not full_name or not username:
-            flash("Enter the employee's name and username.", "error")
+        if not full_name or not username or not valid_email(email):
+            flash("Enter the employee's name, username, and a valid recovery email.", "error")
         elif len(full_name) > 150 or len(username) > 50:
             flash("Name must be 150 characters or fewer and username 50 characters or fewer.", "error")
         elif role not in ("admin", "staff"):
@@ -1011,8 +1221,8 @@ def user_accounts():
         else:
             try:
                 execute(
-                    "INSERT INTO users(username,password_hash,full_name,role) VALUES(%s,%s,%s,%s)",
-                    (username, generate_password_hash(password, method="scrypt"), full_name, role),
+                    "INSERT INTO users(username,password_hash,full_name,role,email) VALUES(%s,%s,%s,%s,%s)",
+                    (username, generate_password_hash(password, method="scrypt"), full_name, role, email),
                 )
             except Exception:
                 if fetch_one("SELECT id FROM users WHERE username=%s", (username,)):
@@ -1024,7 +1234,7 @@ def user_accounts():
                 return redirect(url_for("user_accounts"))
 
     accounts = fetch_all(
-        "SELECT id,username,full_name,role FROM users "
+        "SELECT id,username,full_name,role,email FROM users "
         "WHERE role IN ('admin','staff') ORDER BY role,full_name,username"
     )
     return render_template("user_accounts.html", accounts=accounts)
