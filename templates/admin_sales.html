@@ -5,7 +5,7 @@
 <p>Remove individual test or incorrect sales. Your admin password is required for each deletion.</p>
 <p><a href="{{ url_for('reports') }}">← Sales Reports</a></p>
 <section class="panel"><div class="tablewrap"><table><thead><tr><th>Sale</th><th>Date and time</th><th>Sale type</th><th>Customer</th><th>Payment</th><th>Total</th><th>Action</th></tr></thead><tbody>
-{% for sale in sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at or '—' }}</td><td>{{ 'Online order' if sale.channel == 'online' else sale.sale_type|replace('-', ' ')|title }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a class="button" href="{{ url_for('admin_sales.remove',order_id=sale.id) }}">Review deletion</a></td></tr>
+{% for sale in sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at or '—' }}</td><td>{{ 'Online order' if sale.channel == 'online' else sale.sale_type|replace('-', ' ')|title }}</td><td>{% if sale.customer_name == 'Imported handwritten sale' %}{{ sale.sale_type|replace('-', ' ')|title }}{% else %}{{ sale.customer_name or 'Walk-in' }}{% endif %}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a class="button" href="{{ url_for('admin_sales.remove',order_id=sale.id) }}">Review deletion</a></td></tr>
 {% else %}<tr><td colspan="7">No completed sales.</td></tr>{% endfor %}
 </tbody></table></div></section>
 <p>Page {{ page }} of {{ pages }}</p>

@@ -50,7 +50,7 @@
 </form>
 <section class="panel pos-recent-sales"><div class="section-heading"><div><h2>Recent POS transactions</h2><p class="muted">Latest completed sales recorded at this counter.</p></div><a class="button secondary small" href="{{ url_for('reports') }}">Sales reports</a></div>
   <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Sale type</th><th>Customer</th><th>Payment</th><th>Total</th><th></th></tr></thead><tbody>
-  {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.sale_type|replace('-', ' ')|title }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a href="{{ url_for('receipt', order_id=sale.id) }}">View receipt</a></td></tr>
+  {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.sale_type|replace('-', ' ')|title }}</td><td>{% if sale.customer_name == 'Imported handwritten sale' %}{{ sale.sale_type|replace('-', ' ')|title }}{% else %}{{ sale.customer_name or 'Walk-in' }}{% endif %}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a href="{{ url_for('receipt', order_id=sale.id) }}">View receipt</a></td></tr>
   {% else %}<tr><td colspan="7" class="muted">No POS transactions yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
