@@ -29,7 +29,8 @@
     </div>{% endif %}
   </section>
   <aside class="panel pos-checkout-panel"><h2>Current Order</h2>
-    <label>Customer name<input name="customer_name" value="Walk-in" maxlength="150" required></label>
+    <label>Sale type<select name="sale_type" id="saleType" required><option value="walk-in">Walk-in</option><option value="reservation">Reservation</option></select></label>
+    <label>Customer name<input name="customer_name" id="customerName" placeholder="Optional for walk-in; required for reservation" maxlength="150"></label>
     <div class="pos-total-box"><span>Order total</span><strong id="posTotal">₱0.00</strong></div>
     <label>Payment method<select name="payment_method" id="paymentMethod"><option value="cash">Cash</option><option value="gcash" {% if not gcash.configured %}disabled{% endif %}>GCash{% if not gcash.configured %} — Admin setup required{% endif %}</option></select></label>
     <div id="cashFields"><label>Cash received (₱)<input type="number" min="0" step="0.01" name="tendered" id="cashTendered" value="0.00"></label><div class="change-preview"><span>Change</span><strong id="changeDue">₱0.00</strong></div></div>
@@ -48,21 +49,22 @@
   </aside>
 </form>
 <section class="panel pos-recent-sales"><div class="section-heading"><div><h2>Recent POS transactions</h2><p class="muted">Latest completed sales recorded at this counter.</p></div><a class="button secondary small" href="{{ url_for('reports') }}">Sales reports</a></div>
-  <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Customer</th><th>Payment</th><th>Total</th><th></th></tr></thead><tbody>
-  {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a href="{{ url_for('receipt', order_id=sale.id) }}">View receipt</a></td></tr>
-  {% else %}<tr><td colspan="6" class="muted">No POS transactions yet.</td></tr>{% endfor %}
+  <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Date</th><th>Sale type</th><th>Customer</th><th>Payment</th><th>Total</th><th></th></tr></thead><tbody>
+  {% for sale in recent_sales %}<tr><td>#{{ sale.id }}</td><td>{{ sale.completed_at }}</td><td>{{ sale.sale_type|replace('-', ' ')|title }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td><td><a href="{{ url_for('receipt', order_id=sale.id) }}">View receipt</a></td></tr>
+  {% else %}<tr><td colspan="7" class="muted">No POS transactions yet.</td></tr>{% endfor %}
   </tbody></table></div>
 </section>
 {% endblock %}
 {% block scripts %}
 <script>
 document.addEventListener('DOMContentLoaded',function(){
- const qty=[...document.querySelectorAll('.pos-qty')],totalEl=document.getElementById('posTotal'),cash=document.getElementById('cashTendered'),change=document.getElementById('changeDue'),method=document.getElementById('paymentMethod'),cashFields=document.getElementById('cashFields'),gcashNote=document.getElementById('gcashNote');
+ const qty=[...document.querySelectorAll('.pos-qty')],totalEl=document.getElementById('posTotal'),cash=document.getElementById('cashTendered'),change=document.getElementById('changeDue'),method=document.getElementById('paymentMethod'),cashFields=document.getElementById('cashFields'),gcashNote=document.getElementById('gcashNote'),saleType=document.getElementById('saleType'),customerName=document.getElementById('customerName');
  const gcashDue=document.getElementById('gcashDue'),gcashConfirmed=document.getElementById('gcashConfirmed');
  const search=document.getElementById('productSearch'),cards=[...document.querySelectorAll('.pos-product')],visibleCount=document.getElementById('visibleCount'),empty=document.getElementById('noProductsFound');
  const peso=n=>'₱'+n.toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
  function update(){let total=0;qty.forEach(input=>{let max=Number(input.max||0),n=Math.max(0,Number(input.value)||0);if(n>max){n=max;input.value=max;}total+=n*Number(input.dataset.price||0);});totalEl.textContent=peso(total);if(gcashDue)gcashDue.textContent=peso(total);change.textContent=peso(Math.max(0,(Number(cash.value)||0)-total));}
  function payment(){const isCash=method.value==='cash';cashFields.hidden=!isCash;gcashNote.hidden=isCash;cash.required=isCash;if(gcashConfirmed){gcashConfirmed.required=!isCash;}update();}
+ function updateSaleType(){const isReservation=saleType.value==='reservation';customerName.required=isReservation;customerName.placeholder=isReservation?'Enter the name for this reservation':'Optional for walk-in';}
  function filterProducts(){const q=(search.value||'').trim().toLowerCase();let shown=0;cards.forEach(card=>{const match=!q||card.dataset.name.includes(q)||card.dataset.sku.includes(q);card.hidden=!match;if(match)shown++;});visibleCount.textContent=shown+' of '+cards.length+' items';if(empty)empty.hidden=shown!==0;}
  function addOne(input){if(!input||input.disabled)return;const max=Number(input.max||0),current=Number(input.value)||0;if(current>=max){alert('Not enough stock for this product.');return;}input.value=current+1;input.dispatchEvent(new Event('input',{bubbles:true}));}
  qty.forEach(x=>x.addEventListener('input',update));cash.addEventListener('input',update);method.addEventListener('change',payment);
@@ -70,7 +72,7 @@ document.addEventListener('DOMContentLoaded',function(){
  search.addEventListener('input',filterProducts);
  search.addEventListener('keydown',function(event){if(event.key!=='Enter')return;event.preventDefault();const q=search.value.trim().toLowerCase();if(!q)return;const match=cards.find(card=>card.dataset.sku&&card.dataset.sku===q);if(match){addOne(match.querySelector('.pos-qty'));search.value='';filterProducts();}});
  document.getElementById('clearSearch').addEventListener('click',()=>{search.value='';filterProducts();search.focus();});
- payment();filterProducts();
+ saleType.addEventListener('change',updateSaleType);updateSaleType();payment();filterProducts();
 });
 </script>
 {% endblock %}

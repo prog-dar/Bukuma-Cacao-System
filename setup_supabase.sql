@@ -80,6 +80,8 @@ CREATE TABLE IF NOT EXISTS orders (
   id BIGSERIAL PRIMARY KEY,
   customer_id BIGINT NULL REFERENCES users(id),
   customer_name VARCHAR(150),
+  sale_type VARCHAR(20) NOT NULL DEFAULT 'walk-in'
+    CHECK (sale_type IN ('reservation','walk-in')),
   channel VARCHAR(20) NOT NULL CHECK (channel IN ('online','walk-in','pos')),
   status VARCHAR(20) NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','ready','completed','cancelled')),
@@ -96,6 +98,7 @@ CREATE TABLE IF NOT EXISTS orders (
   created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
   completed_at TIMESTAMPTZ NULL
 );
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS sale_type VARCHAR(20) NOT NULL DEFAULT 'walk-in';
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_orders_completed_at ON orders(completed_at);
 CREATE INDEX IF NOT EXISTS idx_orders_customer_id ON orders(customer_id);

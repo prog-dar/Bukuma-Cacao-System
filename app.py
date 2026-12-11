@@ -407,6 +407,7 @@ def user_now():
         return None
     if not getattr(g, "_user_loaded", False):
         ensure_auth_recovery_schema()
+        ensure_order_sale_type_column()
         g._user = fetch_one("SELECT * FROM users WHERE id=%s", (session["uid"],))
         g._user_loaded = True
     return g._user
@@ -703,6 +704,38 @@ def ensure_delivery_columns():
                 cur.execute("ALTER TABLE orders ADD COLUMN IF NOT EXISTS tracking_number VARCHAR(80)")
             conn.commit()
             _DELIVERY_COLUMNS_READY = True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+_ORDER_SALE_TYPE_READY = False
+_ORDER_SALE_TYPE_LOCK = threading.Lock()
+
+
+def ensure_order_sale_type_column():
+    """Add POS reservation/walk-in classification to existing orders."""
+    global _ORDER_SALE_TYPE_READY
+    if _ORDER_SALE_TYPE_READY:
+        return
+    with _ORDER_SALE_TYPE_LOCK:
+        if _ORDER_SALE_TYPE_READY:
+            return
+        conn = db_connect()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "ALTER TABLE orders ADD COLUMN IF NOT EXISTS "
+                    "sale_type VARCHAR(20) NOT NULL DEFAULT 'walk-in'"
+                )
+                cur.execute(
+                    "UPDATE orders SET sale_type='walk-in' WHERE sale_type IS NULL "
+                    "OR sale_type NOT IN ('reservation','walk-in')"
+                )
+            conn.commit()
+            _ORDER_SALE_TYPE_READY = True
         except Exception:
             conn.rollback()
             raise
@@ -1729,6 +1762,7 @@ def pos():
     ensure_sku_column()
     ensure_pack_columns()
     ensure_payment_columns()
+    ensure_order_sale_type_column()
     if request.method == "POST":
         items = fetch_all(available_stock_query() +
                           "WHERE i.active=1 AND i.category='finished' ORDER BY i.name")
@@ -1763,6 +1797,16 @@ def pos():
         if method not in ("cash", "gcash"):
             flash("Choose Cash or GCash as the payment method.", "error")
             return redirect(url_for("pos"))
+        sale_type = request.form.get('sale_type', 'walk-in').strip().lower()
+        if sale_type not in ('reservation', 'walk-in'):
+            flash('Choose Reservation or Walk-in for the sale type.', 'error')
+            return redirect(url_for('pos'))
+        customer_name = request.form.get('customer_name', '').strip()
+        if sale_type == 'reservation' and not customer_name:
+            flash('Enter the customer name for a reservation.', 'error')
+            return redirect(url_for('pos'))
+        if sale_type == 'walk-in' and not customer_name:
+            customer_name = 'Walk-in'
         if method == 'gcash':
             if not gcash_settings()['configured']:
                 flash('GCash must be configured by an administrator before it can be used.', 'error')
@@ -1791,9 +1835,9 @@ def pos():
                     if not current or Decimal(str(current["stock"])) - reserved_stock(cur, item['id']) < qty:
                         raise ValueError(f"Not enough unreserved stock for {item['name']}.")
                 cur.execute(
-                    "INSERT INTO orders(customer_name,channel,status,payment_method,payment_status,total,created_at,completed_at) "
-                    "VALUES(%s,'pos','completed',%s,'paid',%s,NOW(),NOW()) RETURNING id",
-                    (request.form.get("customer_name", "Walk-in").strip() or "Walk-in", method, total),
+                "INSERT INTO orders(customer_name,sale_type,channel,status,payment_method,payment_status,total,created_at,completed_at) "
+                "VALUES(%s,%s,'pos','completed',%s,'paid',%s,NOW(),NOW()) RETURNING id",
+                (customer_name, sale_type, method, total),
                 )
                 order_id = cur.fetchone()['id']
                 if method == 'gcash' and gcash_ref:
@@ -1828,7 +1872,7 @@ def pos():
         "FROM orders WHERE status='completed' AND channel='pos' AND DATE(completed_at)=CURRENT_DATE"
     )
     recent_sales = fetch_all(
-        "SELECT id,customer_name,completed_at,total,payment_method FROM orders "
+        "SELECT id,customer_name,sale_type,completed_at,total,payment_method FROM orders "
         "WHERE status='completed' AND channel='pos' ORDER BY completed_at DESC,id DESC LIMIT 8"
     )
     return render_template(

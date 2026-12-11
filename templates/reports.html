@@ -194,9 +194,9 @@
 
   <section class="panel report-table-panel">
     <h2>Sales by date and time</h2><p class="muted">{{ range_label }} · Page {{ page }} of {{ pages }} · Up to 50 transactions per page</p>
-    <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Completed date and time</th><th>Customer</th><th>Payment</th><th>Total</th></tr></thead><tbody>
-    {% for sale in transactions %}<tr><td><a href="{{ url_for('receipt',order_id=sale.id) }}">#{{ sale.id }}</a></td><td>{{ sale.completed_at.strftime('%b %d, %Y · %I:%M %p') if sale.completed_at else '—' }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td></tr>
-    {% else %}<tr><td colspan="5">No completed sales for these dates.</td></tr>{% endfor %}
+    <div class="tablewrap"><table><thead><tr><th>Receipt</th><th>Completed date and time</th><th>Sale type</th><th>Customer</th><th>Payment</th><th>Total</th></tr></thead><tbody>
+    {% for sale in transactions %}<tr><td><a href="{{ url_for('receipt',order_id=sale.id) }}">#{{ sale.id }}</a></td><td>{{ sale.completed_at.strftime('%b %d, %Y · %I:%M %p') if sale.completed_at else '—' }}</td><td>{{ 'Online order' if sale.channel == 'online' else sale.sale_type|replace('-', ' ')|title }}</td><td>{{ sale.customer_name or 'Walk-in' }}</td><td>{{ sale.payment_method|upper }}</td><td>{{ money(sale.total) }}</td></tr>
+    {% else %}<tr><td colspan="6">No completed sales for these dates.</td></tr>{% endfor %}
     </tbody></table></div>
     <nav class="report-date-shortcuts" aria-label="Sales pages">
     {% if page>1 %}<a class="button secondary small" href="{{ url_for('reports',start_date=start_date,end_date=end_date,page=page-1) }}">Previous</a>{% endif %}

@@ -97,7 +97,7 @@ def register_admin_sales(app, db_connect, user_now, move_stock):
                 cur.execute("SELECT COUNT(*) n FROM orders WHERE status='completed'")
                 pages = max(1,(cur.fetchone()['n']+24)//25)
                 page = min(page,pages)
-                cur.execute("SELECT id,customer_name,completed_at,payment_method,total FROM orders WHERE status='completed' ORDER BY completed_at DESC,id DESC LIMIT %s OFFSET %s",(25,(page-1)*25))
+                cur.execute("SELECT id,customer_name,sale_type,channel,completed_at,payment_method,total FROM orders WHERE status='completed' ORDER BY completed_at DESC,id DESC LIMIT %s OFFSET %s",(25,(page-1)*25))
                 rows = cur.fetchall()
             return render_template('admin_sales.html',sales=rows,page=page,pages=pages)
         finally:

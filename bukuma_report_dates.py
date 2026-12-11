@@ -52,7 +52,7 @@ def render_sales_report(fetch_one, fetch_all, user_now):
     pages=max(1,(int(sales['n'])+49)//50)
     try: page=max(1,min(int(request.args.get('page','1')),pages))
     except ValueError: page=1
-    transactions=fetch_all('SELECT id,completed_at,customer_name,payment_method,total FROM orders WHERE '+where+' ORDER BY completed_at DESC,id DESC LIMIT %s OFFSET %s',bounds+(50,(page-1)*50))
+    transactions=fetch_all('SELECT id,completed_at,customer_name,sale_type,channel,payment_method,total FROM orders WHERE '+where+' ORDER BY completed_at DESC,id DESC LIMIT %s OFFSET %s',bounds+(50,(page-1)*50))
     stock_values=[]
     if user_now()['role']=='admin':
         stock_values=fetch_all('SELECT name,category,stock,unit,cost,stock*cost value FROM items WHERE active=1 ORDER BY name')

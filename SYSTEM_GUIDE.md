@@ -53,6 +53,7 @@ Sign-in pages include a **Forgot password?** link. Customer accounts provide a r
 
 - Inventory stock is tracked per SKU. Finished products can use pack sizes within a shared product family.
 - POS and online orders store line prices at sale time so later catalog price changes do not rewrite past sales.
+- POS sales can be marked as **Reservation** or **Walk-in**. Reservations require a customer name, and both the sale type and customer name appear separately in sales and reports. Existing orders without a type are classified as Walk-in.
 - Pending/ready online orders reserve available stock. Staff completion changes physical stock; cancellation releases reservations.
 - GCash is a QR display and manual verification workflow, not a payment gateway. Staff must verify receipt in the merchant account before marking an order paid/completed.
 - Customer orders collect a delivery phone and address. Staff quote the destination-based J&T fee in Order Management; the fee is added to the order total. GCash payment stays unavailable until the fee is confirmed. Cash orders are cash on delivery.
